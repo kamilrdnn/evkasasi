@@ -64,42 +64,7 @@ jobs:
       - name: Logo olustur
         run: |
           pip install pillow
-          python3 - <<'PY'
-          from PIL import Image, ImageDraw
-          import os, sys
-          RES = sys.argv[1] if len(sys.argv) > 1 else "android/app/src/main/res"
-          GREEN = (15, 118, 110, 255)
-          WHITE = (255, 255, 255, 255)
-
-          def glyph(d, cx, cy, s):
-              d.polygon([(cx - .52*s, cy - .02*s), (cx, cy - .5*s), (cx + .52*s, cy - .02*s)], fill=WHITE)
-              d.rectangle([cx - .38*s, cy - .04*s, cx + .38*s, cy + .46*s], fill=WHITE)
-              d.ellipse([cx - .17*s, cy + .05*s, cx + .17*s, cy + .39*s], fill=GREEN)
-              d.rectangle([cx - .03*s, cy + .12*s, cx + .03*s, cy + .32*s], fill=WHITE)
-
-          def make(size, kind):
-              k = 4; n = size * k
-              im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
-              d = ImageDraw.Draw(im)
-              if kind == "fg":
-                  glyph(d, n/2, n/2 + .04*n, n*.5)
-              elif kind == "round":
-                  d.ellipse([0, 0, n-1, n-1], fill=GREEN); glyph(d, n/2, n/2 + .03*n, n*.52)
-              else:
-                  d.rounded_rectangle([0, 0, n-1, n-1], radius=int(n*.22), fill=GREEN); glyph(d, n/2, n/2 + .03*n, n*.56)
-              return im.resize((size, size), Image.LANCZOS)
-
-          legacy = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
-          for dpi, px in legacy.items():
-              out = os.path.join(RES, "mipmap-" + dpi); os.makedirs(out, exist_ok=True)
-              make(px, "legacy").save(os.path.join(out, "ic_launcher.png"))
-              make(px, "round").save(os.path.join(out, "ic_launcher_round.png"))
-              make(round(px * 108 / 48), "fg").save(os.path.join(out, "ic_launcher_foreground.png"))
-          os.makedirs(os.path.join(RES, "values"), exist_ok=True)
-          with open(os.path.join(RES, "values", "ic_launcher_background.xml"), "w") as f:
-              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0F766E</color>\n</resources>\n')
-          print("icons ok")
-          PY
+          python3 tools/mkicons.py android android/app/src/main/res
 
       - name: Sabit imza anahtarini yerlestir
         run: |

@@ -82,16 +82,16 @@ html[data-menu="defter"] nav{position:fixed;right:0;top:120px;margin:0;padding:0
 html[data-menu="defter"] nav button{flex:none;width:36px;padding:10px 0;border-radius:12px 0 0 12px;background:var(--card);border:1px solid var(--line);border-right:0;box-shadow:-2px 2px 0 rgba(0,0,0,.12);margin-right:-3px}
 html[data-menu="defter"] nav .nl{display:none}
 html[data-menu="defter"] nav button.on{width:46px;margin-right:0;background:var(--pri);color:#fff}
-html[data-menu="defter"] main{padding-right:44px}
+html[data-menu="defter"] main{padding-right:38px}
 
 #rt{display:none}
 html.karma #rt{display:flex;position:fixed;right:0;top:130px;flex-direction:column;gap:10px;z-index:20}
-html.karma #rt button{writing-mode:vertical-rl;padding:14px 9px;border-radius:12px 0 0 12px;background:var(--card);border:1px solid var(--line);border-right:0;box-shadow:-2px 2px 0 rgba(0,0,0,.12);margin-right:-3px;font-weight:800;font-size:12.5px;letter-spacing:.03em;transition:margin .2s,background-color .2s}
+html.karma #rt button{writing-mode:vertical-rl;padding:12px 6px;border-radius:14px 0 0 14px;background:var(--card);border:1px solid var(--line);border-right:0;box-shadow:-3px 2px 10px rgba(0,0,0,.10);margin-right:0;font-weight:800;font-size:12px;letter-spacing:.03em;transition:padding .2s,background-color .2s,color .2s;opacity:.96}
 html.karma #rt .g1{color:var(--ok)}html.karma #rt .g2{color:var(--bad)}
-html.karma #rt button.on{margin-right:0;padding-right:13px}
+html.karma #rt button.on{padding-right:10px}
 html.karma #rt .g1.on{background:var(--ok);color:#fff}html.karma #rt .g2.on{background:var(--bad);color:#fff}
 html.karma nav button[data-k="ekle"]{display:none}
-html.karma main{padding-right:44px}
+html.karma main{padding-right:38px}html.karma .scroll,html[data-menu="defter"] .scroll{margin-right:-38px;padding-right:38px}
 /* Akıcı mod: animasyon, bulanıklık ve gölgeleri kapatır (eski/yavaş telefonlar için) */
 html.lite *,html.lite *:before,html.lite *:after{animation:none!important;transition:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html.lite .c,html.lite .ac,html.lite .hero,html.lite nav,html.lite .pb{box-shadow:none!important}
@@ -955,6 +955,15 @@ function check(tx){const e=validateTransaction(tx,byId());const a=byId().get(tx.
 function mstats(ym){let inc=0,exp=0,cat={};const add=(c,a)=>{exp+=a;cat[c]=(cat[c]||0)+a};for(const t of S.txs){if(monthOf(t.date)!==ym||t.date>T())continue;if(countsAsIncome(t))inc+=t.amountKrs;else if(countsAsExpense(t))add(t.categoryId,t.amountKrs)}for(const i of S.inst)if(monthOf(i.postDate)===ym&&i.postDate<=T())add(i.categoryId,i.amountKrs);return{inc,exp,cat}}
 const row=(a,b,c)=>`<div class="r"><span>${a}</span><b class="${c||""}">${b}</b></div>`;
 const card=(h,b)=>`<div class="c">${h?`<h2>${h}</h2>`:""}${b}</div>`;
+const NEED=new Set(["kira-konut","elektrik","su","dogalgaz","internet","telefon","market","ulasim","yakit","saglik","egitim","ev-ihtiyaclari"]);
+function zarfCard(a){const z=S.zarf||{},ids=Object.keys(z).filter(c=>z[c]>0);if(!ids.length)return"";
+ const rows=ids.map(c=>({c,lim:z[c],sp:a.cat[c]||0})).sort((x,y)=>y.sp/y.lim-x.sp/x.lim).map(o=>{const p=Math.round(o.sp/o.lim*100),over=o.sp>o.lim;return `<div class="r"><span>${em(o.c)} ${E(catName(o.c))}</span><b class="${over?"bad":""}">${formatTRY(o.sp)} / ${formatTRY(o.lim)}</b></div><div class="bar"><i class="${over||p>=80?"w":""}" style="width:${Math.min(100,p)}%"></i></div><div class="m" style="margin:-2px 0 6px">${over?"Limiti "+formatTRY(o.sp-o.lim)+" aştın":"Kalan "+formatTRY(o.lim-o.sp)+" · %"+p}</div>`}).join("");
+ return card("📩 Zarflar (bu ay)",rows)}
+function kural(a){if(!(a.inc>0))return"";let nd=0,wt=0;for(const c in a.cat){if(NEED.has(c))nd+=a.cat[c];else wt+=a.cat[c]}const sv=Math.max(0,a.inc-a.exp);
+ const it=[["İhtiyaç <span class=\"m\">%50</span>",50,nd,1],["İstek <span class=\"m\">%30</span>",30,wt,1],["Birikim <span class=\"m\">%20</span>",20,sv,0]];
+ return card("⚖️ 50 / 30 / 20 kuralı",it.map(([l,pc,x,lim])=>{const tg=a.inc*pc/100,over=lim&&x>tg,w=Math.min(100,Math.round(x/tg*100)||0);return `<div class="r"><span>${l}</span><b class="${over?"bad":""}">${formatTRY(x)} / ${formatTRY(tg)}</b></div><div class="bar"><i class="${over?"w":""}" style="width:${w}%"></i></div>`}).join("")+`<div class="m">Kira, fatura, market, ulaşım gibi zorunlu giderler ihtiyaç; yemek, giyim, eğlence gibi giderler istek sayılır. Birikim = gelir − gider. Sağdaki tutar hedefindir.</div>`)}
+function zarfEdit(){const ex=S.cats.filter(c=>c.kind==="EXPENSE"&&c.isActive),z=S.zarf||{};
+ return card("📩 Zarf limitleri",`<p class="m" style="margin:0 0 8px">Kategoriye aylık harcama limiti koy. Özet ekranında ne kadar harcadığın görünür. Boş bırakırsan limit yok.</p>${ex.map(c=>`<label>${em(c.id)} ${E(c.name)}</label><input id="zr_${c.id}" inputmode="decimal" placeholder="Limit yok" value="${z[c.id]?String(z[c.id]/100).replace(".",","):""}">`).join("")}<button class="b" onclick="A.zsave()">Limitleri kaydet</button>`)}
 function ozet(){
  const hd=`<div class="hs">${hello()} 👋</div><div class="hd">${trDate()}</div>`;
  if(!S.accounts.length)return updBanner()+`<div class="hero">${hd}<div class="hl">Hoş geldin!</div><div style="margin-top:6px">Birkaç dokunuşla bankalarını ve kartlarını ekleyelim. Sadece hesabındaki parayı yazman yeter.</div><button class="b" style="background:#fff;color:#0f766e;box-shadow:none" onclick="A.go('kurulum')">⚡ Hızlı kurulumu başlat</button></div>`;
@@ -971,9 +980,11 @@ function ozet(){
  h+=card("Ay sonu tahmini",`<div class="pj ${f.willGoNegative?"bad":"ok"}">${formatTRY(f.projectedKrs)}</div><div class="m" style="margin-bottom:6px">Ay sonunda hesaplarında yaklaşık kalacak tutar</div>`+row("Nakit + banka"+(fxHeld().length?" <span class=\"m\">(TL, döviz hariç)</span>":""),formatTRY(f.liquidKrs))+(f.expectedIncomeKrs?row("Beklenen maaş/gelir","+"+formatTRY(f.expectedIncomeKrs),"ok"):"")+row("Kalan sabit ödemeler","−"+formatTRY(f.remainingFixedKrs))+row("Bu ay ödenecek kart","−"+formatTRY(f.cardPaymentsKrs)));
  const mx=Math.max(a.inc,a.exp,1),pc=b.exp?Math.round((a.exp/b.exp-1)*100):null,df=a.inc-a.exp;
  h+=card("Bu ay",`<div class="r"><span>🟢 Gelir</span><b>${formatTRY(a.inc)}</b></div><div class="bar"><i style="width:${a.inc/mx*100}%"></i></div><div class="r"><span>🔴 Gider</span><b>${formatTRY(a.exp)}</b></div><div class="bar"><i class="x" style="width:${a.exp/mx*100}%"></i></div><span class="chip ${df<0?"bad":""}">${df<0?"Açık":"Kalan"} ${formatTRY(Math.abs(df))}</span>${pc===null?"":`<span class="chip ${pc>0?"bad":""}">Geçen aya göre gider %${pc>=0?"+":""}${pc}</span>`}`);
+ h+=zarfCard(a);h+=kural(a);
  const top=Object.entries(a.cat).sort((x,y)=>y[1]-x[1]).slice(0,5);
  if(top.length)h+=card("En çok harcanan",`<div class="dn">${donut(top,a.exp)}<div class="lg">${top.map(([c,n],i)=>`<div><span><i style="background:${PAL[i]}"></i>${em(c)} ${E(catName(c))}</span><b>${formatTRY(n)}</b></div>`).join("")}</div></div>`);
  const cm=[];if(a.exp>a.inc&&a.exp>0)cm.push("Bu ay giderlerin gelirini aştı.");for(const c in a.cat){const p=b.cat[c];if(p&&a.cat[c]>=p*1.25&&a.cat[c]-p>=10000)cm.push(`${catName(c)} harcaman geçen aya göre %${Math.round((a.cat[c]/p-1)*100)} arttı.`)}
+ for(const c in(S.zarf||{})){const l=S.zarf[c],sp=a.cat[c]||0;if(l>0&&sp>l)cm.push(`${catName(c)} zarfını ${formatTRY(sp-l)} aştın.`);else if(l>0&&sp>=l*.8)cm.push(`${catName(c)} zarfının %${Math.round(sp/l*100)}'ini kullandın.`)}
  if(cm.length)h+=card("Muhasebeci yorumu",cm.map(x=>`<div class="bub">🧮 ${E(x)}</div>`).join(""));
  return h}
 function ekle(){
@@ -1005,7 +1016,7 @@ function temaCard(){const cur=(S&&S.tema)||"varsayilan";
  const md=(S&&S.mod)||"dogal",lt=liteOn();
  return card("🎨 Görünüm (tema)",`<div class="tabs" style="margin-bottom:8px">${[["dogal","Temanın kendi"],["acik","☀️ Açık"],["koyu","🌙 Koyu"],["sistem","Sistem"]].map(([k,l])=>`<button class="${md===k?"on":""}" onclick="A.mod('${k}')">${l}</button>`).join("")}</div><p class="m" style="margin:0 0 8px">Dokunarak seç, anında değişir. <b>Karışık</b> her kartı farklı bir temayla gösterir, <b>Hepsi bir arada</b> tüm temaların özelliklerini tek temada toplar, <b>Full karışık</b> uygulamayı her açtığında rastgele bir tema seçer.</p><div class="tms">${TEMALAR.map(t=>`<button class="tm${t[0]===cur?" on":""}" onclick="A.tema('${t[0]}')"><span class="sw" style="background:${t[2]}"><i style="background:${t[3]}"></i><b style="background:${t[4]}"></b></span>${t[1]}</button>`).join("")}</div><button class="g" style="width:100%;margin-top:10px" onclick="A.lite()">${lt?"⚡ Akıcı mod açık (animasyonsuz, hafif)":"⚡ Akıcı modu aç (telefon kasıyorsa)"}</button>`)}
 function ayarlar(){let h="";
- h+=temaCard();h+=menuCard();h+=notifCard();h+=updCard();
+ h+=temaCard();h+=menuCard();h+=zarfEdit();h+=notifCard();h+=updCard();
  h+=card("Yedek",`<p class="m">Verilerin yalnızca bu telefonun tarayıcısında durur. Düzenli yedek al: metni kopyalayıp bir yere (not, e-posta) kaydet.</p><button class="b" onclick="A.exp()">Yedeği göster</button><textarea id="bk" rows="5" placeholder="Yedek metni burada görünür; geri yüklemek için buraya yapıştır"></textarea><button class="g" style="width:100%" onclick="A.imp()">Bu metinden geri yükle</button><button class="g" style="width:100%;margin-top:8px" onclick="A.wipe()">${armed==="wipe"?"Tüm veri silinecek, emin misin?":"Tüm veriyi sil"}</button>`);
  h+=`<p class="m" style="text-align:center;margin:4px 0 10px">Ev Kasası · ${VER.startsWith("__")?"önizleme sürümü":"sürüm "+VER}</p>`;
 
@@ -1040,6 +1051,7 @@ function render(){const V={ozet,ekle,liste,hesap,diger,kurulum,ayarlar},bad=!!ms
 const A={S:()=>S,
  tema(id){S.tema=id;rndT="";save();applyTema();render()},
  mod(k){S.mod=k;save();applyTema();render()},
+ zsave(){try{const z={};for(const c of S.cats){if(c.kind!=="EXPENSE")continue;const e=$("zr_"+c.id);if(!e)continue;const t=e.value.trim();if(t){const k=parseTL(t);if(k>0)z[c.id]=k}}S.zarf=z;save();ok(Object.keys(z).length?"Zarf limitleri kaydedildi.":"Tüm limitler kaldırıldı.");}catch(e){fail(e)}render()},
  hizli(k){view="ekle";sub=k;msg="";armed="";closeNav();animIn();render();$("main").scrollTop=0},
  menu(k){S.menu=k;save();applyTema();navH="";render()},
  nav(){try{const e=document.documentElement;e.classList.toggle("nav-open")}catch(x){}},
