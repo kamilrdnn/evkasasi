@@ -138,16 +138,27 @@ W.fetchRates=async function(force){
 const GRAD=['from-slate-800 to-slate-900','from-indigo-600 to-violet-700','from-emerald-600 to-teal-700','from-rose-600 to-orange-600','from-sky-600 to-blue-800'];
 function renderKasa(){
   const root=$('kasa-root');if(!root)return;
-  const list=t=>state.accounts.filter(a=>a.type===t);
   const T=kasaTotals();
-  const plain=a=>`<div class="p-4 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-3">
+  const allCards=state.accounts.filter(a=>a.type==='kart');
+  const bankName=a=>{const b=a.bankId&&accOf(a.bankId);return b?b.name:''};
+  const plain=(a)=>{
+    const lc=a.type==='banka'?allCards.filter(c=>c.bankId===a.id):[];
+    return `<div class="p-4 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 shadow-sm">
+      <div class="flex items-center justify-between gap-3">
       <div class="min-w-0"><span class="text-[11px] uppercase tracking-wider text-slate-400">${TN[a.type]}</span><h4 class="text-sm font-bold text-slate-900 dark:text-white truncate">${E(a.name)}</h4></div>
       <div class="text-right shrink-0"><span class="money-val text-lg font-extrabold ${balOf(a)<0?'text-rose-500':'text-slate-900 dark:text-white'}">${tl2(balOf(a))}</span>
-      <span class="flex justify-end gap-0.5 -mr-1.5 mt-0.5"><button onclick="openAcc('${a.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-500" title="Düzenle"><i data-lucide="pencil" class="w-4 h-4"></i></button><button onclick="askDel(this,'acc','${a.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500" title="Sil"><i data-lucide="trash-2" class="w-4 h-4"></i></button></span></div></div>`;
+      <span class="flex justify-end gap-0.5 -mr-1.5 mt-0.5"><button onclick="openAcc('${a.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-500" title="Düzenle"><i data-lucide="pencil" class="w-4 h-4"></i></button><button onclick="askDel(this,'acc','${a.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500" title="Sil"><i data-lucide="trash-2" class="w-4 h-4"></i></button></span></div></div>
+      <div class="flex flex-wrap items-center gap-2 mt-2.5">
+        ${a.type==='banka'?`<button onclick="openAcc(null,'kart','${a.id}')" class="text-[11px] px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold">+ Bu bankaya kart ekle</button>`:''}
+        <button onclick="openEkstre('${a.id}')" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#1E293B] text-slate-700 dark:text-slate-300 font-semibold">Ekstre yükle</button>
+        ${lc.length?`<span class="text-[11px] text-slate-500 dark:text-slate-400">Bağlı kart: ${lc.map(c=>E(c.name)).join(', ')}</span>`:''}
+      </div></div>`;
+  };
   const inp='w-full px-2 py-1 rounded-lg bg-white/15 text-white placeholder-white/50 text-xs outline-none focus:bg-white/25';
-  const card=(a,i)=>{
+  const card=(a)=>{
+    const i=allCards.indexOf(a);
     const debt=debtOf(a),lim=+a.limit||0,used=lim>0?Math.max(0,Math.min(100,Math.round(debt/lim*100))):0;
-    const dc=daysTo(a.closingDay),dd=a.dueDay?daysTo(a.dueDay):null;
+    const dc=daysTo(a.closingDay),dd=a.dueDay?daysTo(a.dueDay):null,bn=bankName(a);
     const ex=(a.extraCards||[]).map((n,k)=>`<div class="py-2 border-t border-white/15">
         <div class="flex items-center justify-between gap-2"><span class="text-xs font-semibold truncate">💳 ${E(n)} <span class="text-white/60 font-normal">· dönem ${tl2(periodSpend(a,n))}</span></span>
         <button onclick="askDel(this,'ek','${a.id}|${k}')" class="text-[11px] px-2 py-0.5 rounded-lg bg-white/15 hover:bg-white/25">Kaldır</button></div>
@@ -155,7 +166,7 @@ function renderKasa(){
     return `<div class="rounded-2xl p-5 bg-gradient-to-br ${GRAD[i%GRAD.length]} text-white shadow-lg relative overflow-hidden">
       <div class="absolute -right-8 -bottom-8 w-32 h-32 rounded-full bg-white/10 blur-xl"></div>
       <div class="flex items-start justify-between mb-4 relative">
-        <div class="min-w-0"><span class="text-[11px] uppercase tracking-wider text-white/70">Kredi kartı</span><h4 class="text-base font-bold truncate">${E(a.name)}</h4></div>
+        <div class="min-w-0"><span class="text-[11px] uppercase tracking-wider text-white/70">${bn?E(bn)+' · ':''}Kredi kartı</span><h4 class="text-base font-bold truncate">${E(a.name)}</h4></div>
         ${dc!=null?`<span class="text-xs px-2.5 py-1 rounded-full bg-white/15 font-semibold shrink-0">Kesime ${dc} gün</span>`:''}
       </div>
       <div class="grid grid-cols-2 gap-3 mb-3 relative">
@@ -171,25 +182,27 @@ function renderKasa(){
         <div class="border-t border-white/15 pt-2"><div class="grid grid-cols-2 gap-1.5"><input id="ek-n-${a.id}" placeholder="Ek kart adı (örn. Eşim)" class="${inp}"><input id="ek-d-${a.id}" inputmode="decimal" placeholder="Mevcut borcu (yoksa boş)" class="${inp}"></div>
         <button onclick="ekAdd('${a.id}')" class="w-full mt-1.5 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-xs font-semibold">Ek kart ekle</button></div>
       </div>
-      <div class="flex gap-2 mt-3 relative">
-        <button onclick="openTransactionModal('transfer',{to:'${a.id}'})" class="flex-1 py-2 rounded-xl bg-white text-slate-900 text-xs font-semibold">Kart ödemesi yap</button>
+      <div class="flex flex-wrap gap-2 mt-3 relative">
+        <button onclick="openTransactionModal('transfer',{from:'${a.bankId||''}',to:'${a.id}'})" class="flex-1 min-w-[120px] py-2 rounded-xl bg-white text-slate-900 text-xs font-semibold">Kart ödemesi yap${bn?' ('+E(bn)+')':''}</button>
+        <button onclick="openEkstre('${a.id}')" class="px-3 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-xs font-semibold">Ekstre yükle</button>
         <button onclick="openAcc('${a.id}')" class="px-3 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-xs font-semibold">Düzenle</button>
         <button onclick="askDel(this,'acc','${a.id}')" class="px-3 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-xs font-semibold">Sil</button>
       </div></div>`;
   };
-  const grp=(t,title,btn)=>{
-    const L=list(t);
-    return `<div><div class="flex items-center justify-between mb-2"><h4 class="text-sm font-bold text-slate-800 dark:text-slate-200">${title}</h4>
-      <button onclick="openAcc(null,'${t}')" class="${SMALLBTN}"><i data-lucide="plus" class="w-3.5 h-3.5"></i> ${btn}</button></div>
-      ${L.length?`<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${t==='kart'?L.map(card).join(''):L.map(plain).join('')}</div>`
-      :`<p class="text-sm text-slate-400 py-3">${t==='kart'?'Henüz kredi kartı yok. «Kart ekle» ile kendi kartını tanımla.':t==='banka'?'Henüz banka hesabı yok.':'Nakit kasası yok.'}</p>`}</div>`;
-  };
-  root.innerHTML=`<div class="space-y-5">
+  const head=(title,btns)=>`<div class="flex items-center justify-between mb-2 gap-2 flex-wrap"><h4 class="text-sm font-bold text-slate-800 dark:text-slate-200">${title}</h4><div class="flex gap-2">${btns}</div></div>`;
+  const B=(on,t)=>`<button onclick="${on}" class="${SMALLBTN}"><i data-lucide="plus" class="w-3.5 h-3.5"></i> ${t}</button>`;
+  const nakit=state.accounts.filter(a=>a.type==='nakit'),banks=state.accounts.filter(a=>a.type==='banka');
+  const unl=allCards.filter(c=>!c.bankId||!accOf(c.bankId));
+  root.innerHTML=`<div class="space-y-6">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1"><h3 class="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2"><i data-lucide="landmark" class="w-4 h-4 text-emerald-500"></i> Kasalar</h3>
       <span class="text-xs text-slate-500 dark:text-slate-400">Nakit + banka: <b class="money-val text-slate-900 dark:text-white">${tl2(T.kasa)}</b> · Kart borcu: <b class="money-val text-rose-500">${tl2(T.borc)}</b></span></div>
-    ${grp('nakit','Nakit','Nakit ekle')}${grp('banka','Banka hesapları','Banka ekle')}${grp('kart','Kredi kartları & ekstre','Kart ekle')}</div>`;
+    <div class="flex flex-wrap gap-2"><button onclick="openKurulum()" class="${SMALLBTN}"><i data-lucide="zap" class="w-3.5 h-3.5"></i> Hızlı kurulum: listeden banka seç</button><button onclick="openEkstre()" class="${SMALLBTN}"><i data-lucide="file-up" class="w-3.5 h-3.5"></i> Ekstre yükle</button></div>
+    <div>${head('Nakit',B("openAcc(null,'nakit')",'Nakit ekle'))}${nakit.length?`<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${nakit.map(plain).join('')}</div>`:'<p class="text-sm text-slate-400 py-2">Nakit kasası yok.</p>'}</div>
+    <div>${head('Bankalar ve kartları',B("openAcc(null,'banka')",'Banka ekle'))}${banks.length?`<div class="space-y-5">${banks.map(b=>{const lc=allCards.filter(c=>c.bankId===b.id);return `<div class="space-y-3">${plain(b)}${lc.length?`<div class="grid grid-cols-1 md:grid-cols-2 gap-4 pl-3 border-l-2 border-emerald-500/40">${lc.map(card).join('')}</div>`:''}</div>`}).join('')}</div>`:'<p class="text-sm text-slate-400 py-2">Henüz banka yok. «Banka ekle» ya da «Hızlı kurulum» ile başla, kartları bankanın altına bağla.</p>'}</div>
+    ${unl.length?`<div>${head('Bankaya bağlı olmayan kartlar',B("openAcc(null,'kart')",'Kart ekle'))}<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${unl.map(card).join('')}</div></div>`:(banks.length?'':`<div>${head('Kredi kartları',B("openAcc(null,'kart')",'Kart ekle'))}<p class="text-sm text-slate-400 py-2">Henüz kredi kartı yok.</p></div>`)}
+  </div>`;
 }
-W.renderCreditCards=function(){renderKasa();renderStrip();};
+W.renderCreditCards=function(){renderKasa();renderStrip();renderPending();};
 
 function renderStrip(){
   let el=$('kasa-strip');
@@ -202,11 +215,13 @@ function renderStrip(){
 
 // kasa ekle/düzenle (edit-modal içinde)
 const BTNS=`<div class="flex gap-2 pt-2"><button type="button" onclick="closeModal('edit-modal')" class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1E293B] text-sm font-medium text-slate-700 dark:text-slate-300">İptal</button><button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-semibold">Kaydet</button></div>`;
-W.openAcc=function(id,type){
+W.openAcc=function(id,type,bankId){
   const a=id?accOf(id):null;type=a?a.type:type;
   editCtx={kind:'acc',id:id||null,type};
   let h=fld('Ad','ed-name','text',a?a.name:'','required placeholder="'+(type==='kart'?'Örn: Garanti Bonus':type==='banka'?'Örn: Ziraat Vadesiz':'Örn: Cüzdan')+'"');
   if(type==='kart'){
+    const cur=a?(a.bankId||''):(bankId||'');
+    h+=`<div><label class="${LBL}">Bağlı banka</label><select id="ed-bank" class="${INP}"><option value="">Bankaya bağlı değil</option>${state.accounts.filter(x=>x.type==='banka').map(b=>`<option value="${b.id}"${b.id===cur?' selected':''}>${E(b.name)}</option>`).join('')}</select></div>`;
     h+=fld('Kart limiti (₺)','ed-limit','number',a?a.limit||'':'','min="0" step="any"')
       +`<div class="grid grid-cols-2 gap-3">${fld('Hesap kesim günü','ed-close','number',a?a.closingDay||'':'','min="1" max="31"')}${fld('Son ödeme günü','ed-due','number',a?a.dueDay||'':'','min="1" max="31"')}</div>`
       +fld('Mevcut borç (ana kart, ₺)','ed-open','number',a?a.opening||'':'','step="any" placeholder="0"')
@@ -247,7 +262,7 @@ function fillAcc(prefix,kind,sel,via,label,noVia){
   if(!L.length){box.innerHTML=`<label class="${LBL}">${label}</label><p class="text-xs text-rose-500">Uygun kasa yok. Önce «Kasalar» sekmesinden ${kind==='kart'?'kredi kartı':'kasa'} ekle.</p>`;return;}
   if(!L.some(a=>a.id===sel))sel=L[0].id;
   const a=accOf(sel);
-  let h=`<label class="${LBL}">${label}</label><select id="${prefix}-acc" onchange="accChanged('${prefix}')" class="${INP}">${L.map(x=>`<option value="${x.id}"${x.id===sel?' selected':''}>${E(x.name)} (${TN[x.type]})</option>`).join('')}</select>`;
+  let h=`<label class="${LBL}">${label}</label><select id="${prefix}-acc" onchange="accChanged('${prefix}')" class="${INP}">${L.map(x=>`<option value="${x.id}"${x.id===sel?' selected':''}>${E(x.type==='kart'&&x.bankId&&accOf(x.bankId)?accOf(x.bankId).name+' · '+x.name:x.name)} (${TN[x.type]})</option>`).join('')}</select>`;
   if(!noVia&&a&&a.type==='kart'&&(a.extraCards||[]).length)
     h+=`<label class="${LBL} mt-2">Hangi kartla?</label><select id="${prefix}-via" class="${INP}"><option value="">Ana kart</option>${a.extraCards.map(n=>`<option value="${E(n)}"${n===via?' selected':''}>${E(n)} (ek kart)</option>`).join('')}</select>`;
   box.innerHTML=h;
@@ -272,7 +287,7 @@ function drawTx(mode,keep,pre){
   if(m!=='transfer')h+=`<div><label class="${LBL}">Kategori</label><select id="tx-category" class="${INP}">${catOptions(m==='gelir'?'Maaş / Gelir':'Market',m==='gelir'?'gelir':'gider')}</select></div>`;
   h+=`<div><label class="${LBL}">Açıklama / not ${m==='transfer'?'(isteğe bağlı)':'(isteğe bağlı)'}</label><input type="text" id="tx-desc" placeholder="Örn: Haftalık market" value="${E(keep.desc||'')}" class="${INP}"></div>`;
   h+=`<div><label class="${LBL}">Tarih</label><input type="date" id="tx-date" value="${E(keep.date||todayStr())}" required class="${INP}"></div>`;
-  if(m==='gider'||m==='gelir')h+=`<div><label class="${LBL}">Tekrar</label><select id="tx-rep" class="${INP}"><option value="">Tek seferlik</option><option value="1">Her ay otomatik ekle (aynı tutar, aynı gün)</option></select></div>`;
+  if(m==='gider'||m==='gelir')h+=`<div><label class="${LBL}">Tekrar</label><select id="tx-rep" class="${INP}"><option value="">Tek seferlik</option><option value="1">Her ay otomatik ekle (aynı tutar, aynı gün)</option><option value="ASK">Her ay hatırlat, tutarı ben gireyim</option></select><p class="text-[11px] text-slate-500 mt-1">Günü gelince ve 1 gün önce bildirim gelir. <button type="button" onclick="closeModal('tx-modal');openNotif()" class="underline text-emerald-600">Bildirim ayarı</button></p></div>`;
   h+=`<button type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-sm shadow-lg shadow-emerald-500/25 transition-all">Kaydet</button>`;
   $('tx-form-body').innerHTML=h;
   if(m==='gider')fillAcc('tx','all',pre.acc,'','Hangi kasadan / kartla ödedin?');
@@ -314,7 +329,7 @@ W.handleAddTransaction=function(e){
       state.transactions.unshift(Object.assign(base,{type,amount,category,description:note||category,accountId:a.id,viaCard:type==='gider'?via:''}));
       if(val('tx-rep')){
         const d=new Date(date+'T00:00:00');
-        state.recurring.push({id:nid(),name:note||category,type,amount,category,day:Math.min(31,d.getDate()),active:true,lastMonth:monthKey(d),accountId:a.id,viaCard:type==='gider'?via:''});
+        const ask=val('tx-rep')==='ASK';state.recurring.push({id:nid(),name:note||category,type,amount:ask?0:amount,ask,category,day:Math.min(31,d.getDate()),active:true,lastMonth:monthKey(d),accountId:a.id,viaCard:type==='gider'?via:''});
       }
     }
   }
@@ -333,7 +348,7 @@ W.runRecurring=function(silent){
   if(!Array.isArray(state.recurring))state.recurring=[];
   const now=new Date(),today=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
   const defAcc=t=>{const a=state.accounts.find(x=>x.type==='nakit')||state.accounts.find(x=>x.type==='banka');return a?a.id:''};
-  let added=0;
+  let added=0,pend=0;
   for(const r of state.recurring){
     if(!r.active)continue;
     let [y,m]=(r.lastMonth||monthKey(now)).split('-').map(Number);
@@ -341,12 +356,18 @@ W.runRecurring=function(silent){
       m++;if(m>12){m=1;y++;}
       const last=new Date(y,m,0).getDate(),ds=y+'-'+pad(m)+'-'+pad(Math.min(r.day,last));
       if(ds>today)break;
+      const accId=(r.accountId&&accOf(r.accountId))?r.accountId:defAcc();
+      if(r.ask||!(r.amount>0)){
+        state.pending=state.pending||[];const key=r.id+'|'+ds;
+        if(!state.pending.some(x=>x.key===key))state.pending.push({id:nid(),key,ruleId:r.id,name:r.name,type:r.type,category:r.category,date:ds,accountId:accId,viaCard:r.viaCard||''});
+        r.lastMonth=y+'-'+pad(m);pend++;continue;
+      }
       state.transactions.unshift({id:nid(),type:r.type,amount:r.amount,description:r.name,category:r.category,date:ds,tag:'Ben',installments:1,currentInstallment:1,auto:true,ruleId:r.id,
-        accountId:(r.accountId&&accOf(r.accountId))?r.accountId:defAcc(),viaCard:r.viaCard||''});
+        accountId:accId,viaCard:r.viaCard||''});
       r.lastMonth=y+'-'+pad(m);added++;
     }
   }
-  if(added){saveState();if(!silent)renderAll();showToast(`${added} otomatik işlem eklendi`);}
+  if(added||pend){saveState();if(!silent||pend)renderAll();if(added)showToast(`${added} otomatik işlem eklendi`);else showToast('Tutarını girmen gereken işlem var');}
   return added;
 };
 
@@ -360,7 +381,9 @@ function injectAcc(type,accId,via){
 W.openEdit=function(kind,id){
   _openEdit(kind,id);
   if(kind==='tx'){const t=state.transactions.find(x=>x.id===id);if(t&&t.type!=='transfer')injectAcc(t.type,t.accountId,t.viaCard||'');}
-  else if(kind==='rec'){const r=id==null?{type:'gider'}:(state.recurring||[]).find(x=>x.id===id);if(r)injectAcc(r.type,r.accountId,r.viaCard||'');}
+  else if(kind==='rec'){const r=id==null?{type:'gider'}:(state.recurring||[]).find(x=>x.id===id);if(r)injectAcc(r.type,r.accountId,r.viaCard||'');
+    const am=$('ed-amount');if(am){am.required=false;am.removeAttribute('min');am.placeholder='Her ay değişiyorsa boş bırak';if(!(+am.value>0))am.value='';
+      const lb=am.parentElement&&am.parentElement.querySelector('label');if(lb)lb.textContent='Tutar (₺) · her ay değişiyorsa boş bırak, günü gelince bildirimle sorulur';}}
 };
 W.edTypeChanged=function(){
   _edType();
@@ -370,6 +393,7 @@ W.edTypeChanged=function(){
 W.saveEdit=function(e){
   if(!editCtx)return _saveEdit(e);
   const {kind,id}=editCtx;
+  if(kind==='notif'){e.preventDefault();const n=nf();n.on=$('nt-on').checked;n.before=$('nt-before').checked;n.same=$('nt-same').checked;n.hour=parseInt(val('nt-hour'),10)||9;saveState();closeModal('edit-modal');notifSync(true).then(()=>showToast(n.on?'Bildirimler güncellendi':'Bildirimler kapatıldı'));return;}
   if(kind==='acc'){
     e.preventDefault();
     const name=val('ed-name').trim();if(!name)return;
@@ -379,16 +403,16 @@ W.saveEdit=function(e){
     a.name=name;a.opening=open;
     if(type==='kart'){a.limit=Math.max(0,num(val('ed-limit')));
       const c=Math.floor(num(val('ed-close'))),d=Math.floor(num(val('ed-due')));
-      a.closingDay=(c>=1&&c<=31)?c:0;a.dueDay=(d>=1&&d<=31)?d:0;a.extraCards=a.extraCards||[];a.extraOpening=a.extraOpening||{};}
+      a.closingDay=(c>=1&&c<=31)?c:0;a.dueDay=(d>=1&&d<=31)?d:0;a.bankId=val('ed-bank')||'';a.extraCards=a.extraCards||[];a.extraOpening=a.extraOpening||{};}
     saveState();closeModal('edit-modal');renderAll();showToast('Kasa kaydedildi');return;
   }
   if(kind==='rec'){
     e.preventDefault();
-    const amt=num(val('ed-amount'));if(!(amt>0))return;
+    const amt=Math.max(0,num(val('ed-amount')));
     const day=Math.min(31,Math.max(1,parseInt(val('ed-day'),10)||1));
     state.recurring=state.recurring||[];
     const type=val('ed-type'),acc=val('ed-acc'),via=val('ed-via')||'';
-    const vals={name:val('ed-name').trim(),type,amount:amt,category:val('ed-cat'),day,active:$('ed-active').checked,accountId:acc,viaCard:type==='gider'?via:''};
+    const vals={name:val('ed-name').trim(),type,amount:amt,ask:!(amt>0),category:val('ed-cat'),day,active:$('ed-active').checked,accountId:acc,viaCard:type==='gider'?via:''};
     if(id==null){
       const now=new Date(),prev=new Date(now.getFullYear(),now.getMonth()-1,1),startPrev=$('ed-now')&&$('ed-now').checked;
       state.recurring.push(Object.assign({id:nid()},vals,{lastMonth:startPrev?monthKey(prev):monthKey(now)}));
@@ -414,6 +438,7 @@ W.askDel=function(btn,kind,id){
     if(kind==='acc'){
       const used=state.transactions.some(t=>t.accountId===id||t.fromId===id||t.toId===id);
       if(used){showToast('Bu kasada işlem var. Önce o işlemleri sil');renderAll();return;}
+      if(state.accounts.some(x=>x.type==='kart'&&x.bankId===id)){showToast('Bu bankaya bağlı kart var. Önce kartı sil');renderAll();return;}
       if(state.accounts.length<=1){showToast('En az bir kasa kalmalı');renderAll();return;}
       state.accounts=state.accounts.filter(a=>a.id!==id);showToast('Kasa silindi');
     }else{
@@ -481,10 +506,315 @@ function renderVarlik(){
 }
 W.renderAssets=renderVarlik;
 
+// ---------- modal yardımcısı ----------
+function mkModal(id,wide){
+  if($(id))return;
+  const d=document.createElement('div');d.id=id;
+  d.className='fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4';
+  d.innerHTML=`<div class="bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 rounded-2xl w-full ${wide?'max-w-lg':'max-w-md'} p-5 shadow-2xl tab-fade max-h-[90vh] overflow-y-auto" id="${id}-in"></div>`;
+  document.body.appendChild(d);
+}
+const MH=(title,id)=>`<div class="flex items-center justify-between mb-4"><h3 class="text-base font-bold text-slate-900 dark:text-white">${title}</h3><button type="button" onclick="closeModal('${id}')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button></div>`;
+const BTN1='w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-sm';
+const BTN2='px-3 py-2 rounded-xl bg-slate-100 dark:bg-[#1E293B] text-xs font-semibold text-slate-700 dark:text-slate-300';
+
+// ---------- tutarı girilmeyi bekleyenler ----------
+function renderPending(){
+  let box=$('pending-box');const L=state.pending||[];
+  if(!box){const st=$('kasa-strip');if(!st)return;box=document.createElement('div');box.id='pending-box';st.parentNode.insertBefore(box,st);}
+  if(!L.length){box.innerHTML='';return;}
+  box.innerHTML=`<div class="rounded-2xl p-4 bg-amber-50 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/30 space-y-3">
+    <p class="text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5"><i data-lucide="bell-ring" class="w-4 h-4"></i> Tutarını girmeni bekleyen ${L.length} işlem</p>
+    ${L.map(p=>`<div class="flex flex-wrap items-center gap-2"><div class="min-w-0 flex-1 basis-40"><p class="text-sm font-semibold text-slate-900 dark:text-white truncate">${E(p.name)}</p><p class="text-[11px] text-slate-500 dark:text-slate-400">${p.date} · ${p.type==='gelir'?'gelir':'gider'}${accOf(p.accountId)?' · '+E(accOf(p.accountId).name):''}</p></div>
+      <input id="pd-${p.id}" type="number" inputmode="decimal" step="any" min="0" placeholder="Tutar ₺" class="w-28 px-2.5 py-2 rounded-xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white">
+      <button onclick="pendAdd(${p.id})" class="px-3 py-2 rounded-xl bg-emerald-500 text-white text-xs font-semibold">Ekle</button>
+      <button onclick="pendSkip(${p.id})" class="px-3 py-2 rounded-xl bg-white/70 dark:bg-white/10 text-xs font-semibold text-slate-600 dark:text-slate-300">Atla</button></div>`).join('')}</div>`;
+}
+W.pendAdd=function(id){
+  const p=(state.pending||[]).find(x=>x.id===id);if(!p)return;
+  const amt=num(val('pd-'+id));if(!(amt>0))return showToast('Tutarı yaz');
+  state.transactions.unshift({id:nid(),type:p.type,amount:amt,description:p.name,category:p.category,date:p.date,tag:'Ben',installments:1,currentInstallment:1,auto:true,ruleId:p.ruleId,accountId:accOf(p.accountId)?p.accountId:'',viaCard:p.viaCard||''});
+  state.pending=state.pending.filter(x=>x.id!==id);saveState();renderAll();showToast(p.name+' eklendi');
+};
+W.pendSkip=function(id){state.pending=(state.pending||[]).filter(x=>x.id!==id);saveState();renderAll();showToast('Atlandı');};
+
+// ---------- hızlı kurulum: listeden banka seç ----------
+const BANKS=["Ziraat Bankası","Halkbank","VakıfBank","İş Bankası","Garanti BBVA","Akbank","Yapı Kredi","QNB","DenizBank","TEB","ING","Enpara","Kuveyt Türk","Albaraka Türk","Fibabanka","Şekerbank","Odeabank","Vakıf Katılım","Ziraat Katılım","Emlak Katılım","HSBC","Anadolubank"];
+let Q={banks:[]};
+const qlist=()=>BANKS.concat(Q.banks.map(b=>b.n).filter(n=>!BANKS.includes(n)));
+function qsync(){Q.banks.forEach((b,i)=>{const e=$('kb-'+i);if(e)b.bal=e.value;b.cards.forEach((c,j)=>{['nm','debt','lim','cut','due'].forEach(k=>{const x=$(`kc-${i}-${j}-${k}`);if(x)c[k]=x.value;});});});}
+function drawKur(){
+  const L=qlist(),have=n=>state.accounts.some(a=>a.type==='banka'&&a.name.toLowerCase()===n.toLowerCase());
+  const chips=L.map((n,i)=>{const on=Q.banks.some(b=>b.n===n);return `<button type="button" onclick="kurBank(${i})" class="px-3 py-1.5 rounded-full text-xs font-semibold border ${on?'bg-emerald-500 border-emerald-500 text-white':'bg-slate-50 dark:bg-[#1E293B] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'}">${E(n)}${have(n)?' ✓':''}</button>`}).join('');
+  const sel=Q.banks.map((b,i)=>`<div class="p-3 rounded-xl bg-slate-50 dark:bg-[#1E293B]/60 border border-slate-200/80 dark:border-slate-700/60 space-y-2">
+    <div class="flex items-center justify-between"><b class="text-sm text-slate-900 dark:text-white">${E(b.n)}</b><span class="text-[11px] text-slate-400">${have(b.n)?'Zaten ekli: kartlar buna bağlanır':'Yeni banka hesabı'}</span></div>
+    ${have(b.n)?'':`<div><label class="${LBL}">Hesaptaki para (₺)</label><input id="kb-${i}" inputmode="decimal" placeholder="0" value="${E(b.bal)}" class="${INP}"></div>`}
+    ${b.cards.map((c,j)=>`<div class="p-2.5 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200/70 dark:border-slate-700/60 space-y-2">
+      <div class="flex items-center justify-between"><span class="text-xs font-semibold text-slate-700 dark:text-slate-300">Kredi kartı ${j+1}</span><button type="button" onclick="kurDel(${i},${j})" class="text-[11px] text-rose-500">Kaldır</button></div>
+      <input id="kc-${i}-${j}-nm" placeholder="Kart adı (örn. Bonus, Axess)" value="${E(c.nm)}" class="${INP}">
+      <div class="grid grid-cols-2 gap-2"><input id="kc-${i}-${j}-lim" inputmode="decimal" placeholder="Limit ₺" value="${E(c.lim)}" class="${INP}"><input id="kc-${i}-${j}-debt" inputmode="decimal" placeholder="Mevcut borç ₺" value="${E(c.debt)}" class="${INP}"><input id="kc-${i}-${j}-cut" inputmode="numeric" placeholder="Kesim günü" value="${E(c.cut)}" class="${INP}"><input id="kc-${i}-${j}-due" inputmode="numeric" placeholder="Son ödeme günü" value="${E(c.due)}" class="${INP}"></div></div>`).join('')}
+    <button type="button" onclick="kurCard(${i})" class="${BTN2}">+ Kredi kartı ekle</button></div>`).join('');
+  $('kur-modal-in').innerHTML=MH('⚡ Hızlı kurulum','kur-modal')+`<div class="space-y-4">
+    <p class="text-xs text-slate-500 dark:text-slate-400">Bankana dokun, hesapta kaç lira olduğunu yaz. Kredi kartın varsa «Kredi kartı ekle»ye bas: kart o bankaya bağlanır. Boş bıraktığın alan 0 sayılır.</p>
+    <div class="flex flex-wrap gap-2">${chips}</div>
+    <div class="flex gap-2"><input id="kur-x" placeholder="Listede yoksa banka adı yaz" class="${INP}"><button type="button" onclick="kurAdd()" class="${BTN2} shrink-0">Ekle</button></div>
+    ${sel?`<div class="space-y-3">${sel}</div>`:''}
+    <button type="button" onclick="kurSave()" class="${BTN1}">Kaydet</button></div>`;
+  lucide.createIcons();
+}
+W.openKurulum=function(){mkModal('kur-modal',true);Q={banks:[]};drawKur();openModal('kur-modal');};
+W.kurBank=function(i){qsync();const n=qlist()[i],k=Q.banks.findIndex(b=>b.n===n);if(k>=0)Q.banks.splice(k,1);else Q.banks.push({n,bal:'',cards:[]});drawKur();};
+W.kurAdd=function(){qsync();const n=($('kur-x').value||'').trim();if(n&&!Q.banks.some(b=>b.n.toLowerCase()===n.toLowerCase()))Q.banks.push({n,bal:'',cards:[]});drawKur();};
+W.kurCard=function(i){qsync();Q.banks[i].cards.push({nm:'',debt:'',lim:'',cut:'',due:''});drawKur();};
+W.kurDel=function(i,j){qsync();Q.banks[i].cards.splice(j,1);drawKur();};
+W.kurSave=function(){
+  qsync();
+  if(!Q.banks.length)return showToast('En az bir banka seç');
+  for(const b of Q.banks)for(const c of b.cards){
+    const bad=x=>x!==''&&!(Math.floor(num(x))>=1&&Math.floor(num(x))<=31);
+    if(bad(c.cut)||bad(c.due))return showToast((c.nm||b.n+' kartı')+': kesim ve son ödeme günü 1-31 arası olmalı');
+  }
+  let nb=0,nc=0;
+  for(const b of Q.banks){
+    let bank=state.accounts.find(a=>a.type==='banka'&&a.name.toLowerCase()===b.n.toLowerCase());
+    if(!bank){bank={id:'a'+nid(),type:'banka',name:b.n,opening:num(b.bal)};state.accounts.push(bank);nb++;}
+    b.cards.forEach((c,j)=>{
+      const nm=(c.nm||'').trim()||('Kredi Kartı'+(b.cards.length>1?' '+(j+1):''));
+      state.accounts.push({id:'a'+nid(),type:'kart',name:nm,opening:Math.abs(num(c.debt)),limit:Math.abs(num(c.lim)),closingDay:Math.floor(num(c.cut))||0,dueDay:Math.floor(num(c.due))||0,bankId:bank.id,extraCards:[],extraOpening:{}});nc++;
+    });
+  }
+  saveState();closeModal('kur-modal');renderAll();showToast(nb+' banka, '+nc+' kart eklendi');
+};
+
+// ---------- ekstre yükleme ----------
+const KEYS=[
+  [/MİGROS|MIGROS|\bBIM\b|\bBİM\b|A101|ŞOK|\bSOK\b|CARREFOUR|MARKET|MANAV|KASAP|FIRIN/i,'Market'],
+  [/SHELL|OPET|\bBP\b|PETROL|TOTAL|AKARYAKIT|TAKSİ|TAKSI|UBER|İETT|IETT|OTOBÜS|METRO|HGS|OGS|MARTI|MARTI/i,'Ulaşım'],
+  [/ELEKTRİK|ELEKTRIK|DOĞALGAZ|DOGALGAZ|\bSU\b|TURKCELL|VODAFONE|TÜRK TELEKOM|TURK TELEKOM|İNTERNET|INTERNET|FATURA|SUPERONLINE/i,'Faturalar'],
+  [/RESTORAN|RESTAURANT|CAFE|KAFE|YEMEK|GETİR|GETIR|YEMEKSEPETI|TRENDYOL YEMEK|STARBUCKS|BURGER|PİDE|PIDE|LOKANTA|DÖNER|DONER/i,'Dışarıda Yemek'],
+  [/NETFLIX|SPOTIFY|YOUTUBE|SİNEMA|SINEMA|STEAM|PLAYSTATION|DISNEY|EXXEN|BLUTV|GAIN/i,'Eğlence'],
+  [/ECZANE|HASTANE|KLİNİK|KLINIK|DOKTOR|SAĞLIK|SAGLIK/i,'Sağlık'],
+  [/KİRA|KIRA/i,'Kira'],
+  [/TRENDYOL|HEPSIBURADA|AMAZON|N11|ZARA|LC WAIKIKI|DEFACTO|MEDIAMARKT|TEKNOSA|IKEA/i,'Alışveriş']
+];
+const guessCat=(d,type)=>{if(type==='gelir')return /MAAŞ|MAAS|ÜCRET|UCRET/i.test(d)?'Maaş / Gelir':'Ek Gelir';for(const [re,c] of KEYS)if(re.test(d))return c;return 'Diğer';};
+function parseAmt(tok){
+  tok=String(tok).trim();let neg=false;
+  if(/^\(.*\)$/.test(tok)){neg=true;tok=tok.slice(1,-1);}
+  if(/^-/.test(tok)||/-$/.test(tok))neg=true;
+  const plus=/^\+/.test(tok);
+  tok=tok.replace(/[^\d.,]/g,'');if(!tok)return null;
+  const lc=tok.lastIndexOf(','),ld=tok.lastIndexOf('.');let n;
+  if(lc>=0&&ld>=0)n=lc>ld?tok.replace(/\./g,'').replace(',','.'):tok.replace(/,/g,'');
+  else if(lc>=0)n=(tok.length-lc-1<=2)?tok.replace(',','.'):tok.replace(/,/g,'');
+  else if(ld>=0)n=(tok.length-ld-1===3&&tok.indexOf('.')===ld)?tok.replace('.',''):tok;
+  else n=tok;
+  const v=parseFloat(n);if(!isFinite(v))return null;
+  return {v:neg?-v:v,signed:neg||plus};
+}
+function parseDate(m){
+  let y,mo,d;
+  if(m[4]){y=+m[4];mo=+m[5];d=+m[6];}else{d=+m[1];mo=+m[2];y=+m[3];if(y<100)y+=2000;}
+  if(!(mo>=1&&mo<=12&&d>=1&&d<=31))return null;
+  return y+'-'+pad(mo)+'-'+pad(d);
+}
+const DRE=/(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4}|\d{2})\b|(\d{4})-(\d{2})-(\d{2})/;
+function parseStatement(text){
+  const rows=[];
+  for(let line of String(text).split(/\r?\n/)){
+    line=line.trim();if(!line)continue;
+    const dm=DRE.exec(line);if(!dm)continue;
+    const date=parseDate(dm);if(!date)continue;
+    let rest=line.replace(dm[0],' ');
+    const toks=rest.match(/[-+(]?\d[\d.,]*\d\)?-?|[-+]?\d/g)||[];
+    const money=toks.filter(t=>/[.,]\d{2}\)?-?$/.test(t));
+    if(!money.length)continue;
+    const a=parseAmt(money[0]);if(!a)continue;
+    let v=a.v;
+    if(!a.signed){if(/\b(ALACAK|GİRİŞ|GIRIS|YATAN|GELEN)\b/i.test(line))v=Math.abs(v);else if(/\b(BORÇ|BORC|ÇIKIŞ|CIKIS|ÇEKİLEN|CEKILEN)\b/i.test(line))v=-Math.abs(v);}
+    let desc=rest;toks.forEach(t=>{desc=desc.replace(t,' ');});
+    desc=desc.replace(/["';|\t]+/g,' ').replace(/\b(TL|TRY|₺|ALACAK|BORÇ|BORC|GİRİŞ|GIRIS|ÇIKIŞ|CIKIS)\b/gi,' ').replace(/\s+/g,' ').replace(/^[\s,.\-:]+|[\s,.\-:]+$/g,'');
+    rows.push({date,desc:desc.slice(0,70)||'Ekstre kaydı',v});
+  }
+  return rows;
+}
+let EX={rows:[],acc:''};
+W.getEX=()=>EX;
+function drawEkstre(){
+  const L=state.accounts;
+  const opts=L.map(a=>`<option value="${a.id}"${a.id===EX.acc?' selected':''}>${E(a.type==='kart'&&a.bankId&&accOf(a.bankId)?accOf(a.bankId).name+' · '+a.name:a.name)} (${TN[a.type]})</option>`).join('');
+  const step1=`<div class="space-y-3">
+    <p class="text-xs text-slate-500 dark:text-slate-400">Bankanın uygulamasından ekstreyi <b>PDF, CSV veya TXT</b> olarak indirip seç ya da satırları kopyalayıp yapıştır. PDF'in içinde yazı olmalı (taranmış resim PDF okunamaz). Tarih ve tutar içeren satırlar alınır, başlıklar atlanır.</p>
+    <div><label class="${LBL}">Hangi kasanın ekstresi?</label><select id="ex-acc" onchange="EX_acc(this.value)" class="${INP}">${opts}</select></div>
+    <div><label class="${LBL}">Dosya seç (PDF / CSV / TXT)</label><input id="ex-file" type="file" accept=".pdf,application/pdf,.csv,.txt,.tsv,text/plain,text/csv" onchange="exFile(this)" class="${INP}"></div>
+    <div><label class="${LBL}">veya ekstre metnini yapıştır</label><textarea id="ex-text" rows="6" placeholder="12.12.2026  MIGROS ANKARA  -245,90&#10;13.12.2026  MAAŞ  30.000,00" class="${INP} font-mono text-xs"></textarea></div>
+    <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400"><input type="checkbox" id="ex-flip" class="w-4 h-4 accent-emerald-500"> İşaretleri ters çevir (ekstrede giriş/çıkış tersse)</label>
+    <button type="button" onclick="exParse()" class="${BTN1}">Çözümle ve önizle</button></div>`;
+  $('ekstre-modal-in').innerHTML=MH('Ekstre yükle','ekstre-modal')+step1;lucide.createIcons();
+}
+W.EX_acc=function(v){EX.acc=v;};
+let pdfLib=null;
+async function loadPdf(){
+  if(pdfLib)return pdfLib;
+  const lib=$('pdfjs-lib'),wk=$('pdfjs-worker');if(!lib||!wk)throw new Error('nolib');
+  const u=URL.createObjectURL(new Blob([lib.textContent],{type:'text/javascript'}));
+  await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=u;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc);});
+  W.pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([wk.textContent],{type:'text/javascript'}));
+  return pdfLib=W.pdfjsLib;
+}
+async function pdfToText(buf){
+  const lib=await loadPdf();
+  const pdf=await lib.getDocument({data:new Uint8Array(buf)}).promise;
+  const out=[];
+  for(let p=1;p<=pdf.numPages;p++){
+    const tc=await (await pdf.getPage(p)).getTextContent();
+    const items=tc.items.filter(i=>i.str&&i.str.trim()!=='').map(i=>({x:i.transform[4],y:i.transform[5],s:i.str}));
+    items.sort((a,b)=>b.y-a.y||a.x-b.x);
+    let line=[],cy=null;
+    const flush=()=>{if(line.length){line.sort((a,b)=>a.x-b.x);out.push(line.map(i=>i.s).join('  '));}line=[];};
+    for(const it of items){if(cy===null||Math.abs(it.y-cy)>3){flush();cy=it.y;}line.push(it);}
+    flush();
+  }
+  return out.join('\n');
+}
+W.exFile=function(inp){
+  const f=inp.files&&inp.files[0];if(!f)return;
+  if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){
+    showToast('PDF okunuyor…');
+    f.arrayBuffer().then(pdfToText).then(t=>{
+      if(!t.trim())return showToast('Bu PDF taranmış resim gibi görünüyor, içinde yazı yok. Bankadan metin tabanlı PDF ya da CSV indir');
+      $('ex-text').value=t;showToast(f.name+' okundu');exParse();
+    }).catch(e=>showToast(String(e&&e.name)==='PasswordException'?'PDF şifreli, şifresiz indir':'PDF okunamadı. Metnini kopyalayıp yapıştırmayı dene'));
+    return;
+  }
+  f.arrayBuffer().then(buf=>{
+    let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){t=new TextDecoder('windows-1254').decode(buf);}
+    $('ex-text').value=t;showToast(f.name+' okundu');
+  }).catch(()=>showToast('Dosya okunamadı'));
+};
+W.openEkstre=function(accId){
+  if(!state.accounts.length)return showToast('Önce bir kasa ekle');
+  mkModal('ekstre-modal',true);EX={rows:[],acc:accId||(state.accounts.find(a=>a.type!=='nakit')||state.accounts[0]).id};
+  drawEkstre();openModal('ekstre-modal');
+};
+W.exParse=function(){
+  EX.acc=val('ex-acc')||EX.acc;const a=accOf(EX.acc);if(!a)return;
+  const flip=$('ex-flip').checked,txt=val('ex-text');
+  const rows=parseStatement(txt);
+  if(!rows.length)return showToast('Tarih ve tutar içeren satır bulunamadı');
+  const exist=new Set(state.transactions.filter(t=>t.accountId===a.id).map(t=>t.date+'|'+r2(t.amount)+'|'+(t.description||'').toLowerCase()));
+  EX.rows=rows.map(r=>{
+    let v=flip?-r.v:r.v,type,skip=false;
+    if(a.type==='kart'){if(v>0)type='gider';else{type='gider';skip=true;}}   // kartta pozitif = harcama; negatif = ödeme/iade
+    else type=v<0?'gider':'gelir';
+    const amt=Math.abs(v),dup=exist.has(r.date+'|'+r2(amt)+'|'+r.desc.toLowerCase());
+    return {date:r.date,desc:r.desc,amt,type,cat:guessCat(r.desc,type),skip,dup,on:!skip&&!dup};
+  });
+  drawExPreview();
+};
+function drawExPreview(){
+  const a=accOf(EX.acc),n=EX.rows.filter(r=>r.on).length;
+  const rows=EX.rows.map((r,i)=>`<div class="flex items-center gap-2 p-2 rounded-lg ${r.on?'bg-slate-50 dark:bg-[#1E293B]/60':'opacity-60'}">
+    <input type="checkbox" ${r.on?'checked':''} onchange="exTog(${i},this.checked)" class="w-4 h-4 accent-emerald-500 shrink-0">
+    <div class="min-w-0 flex-1"><p class="text-xs font-semibold text-slate-900 dark:text-white truncate">${E(r.desc)}</p>
+      <p class="text-[10px] text-slate-500">${r.date}${r.dup?' · zaten kayıtlı':''}${r.skip?' · ödeme/iade (atlanır)':''}</p>
+      ${r.skip?'':`<select onchange="exCat(${i},this.value)" class="mt-1 text-[11px] px-1.5 py-1 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">${catOptions(r.cat,r.type)}</select>`}</div>
+    <span class="money-val text-xs font-bold shrink-0 ${r.type==='gelir'?'text-emerald-600 dark:text-emerald-400':'text-slate-900 dark:text-white'}">${r.type==='gelir'?'+':'-'}${tl2(r.amt)}</span></div>`).join('');
+  $('ekstre-modal-in').innerHTML=MH('Önizleme','ekstre-modal')+`<div class="space-y-3">
+    <p class="text-xs text-slate-500 dark:text-slate-400"><b>${E(a?a.name:'')}</b> için ${EX.rows.length} satır bulundu. Eklemek istediklerini işaretli bırak, kategorileri düzelt.</p>
+    <div class="space-y-1.5 max-h-[50vh] overflow-y-auto pr-1">${rows}</div>
+    <div class="flex gap-2"><button type="button" onclick="drawEkstreBack()" class="${BTN2}">Geri</button><button type="button" onclick="exImport()" class="${BTN1} flex-1">Seçilenleri ekle (${n})</button></div></div>`;
+  lucide.createIcons();
+}
+W.drawEkstreBack=drawEkstre;
+W.exTog=function(i,on){EX.rows[i].on=on;drawExPreview();};
+W.exCat=function(i,c){EX.rows[i].cat=c;};
+W.exImport=function(){
+  const a=accOf(EX.acc);if(!a)return;const sel=EX.rows.filter(r=>r.on);
+  if(!sel.length)return showToast('Eklenecek satır seçilmedi');
+  for(const r of sel)state.transactions.unshift({id:nid(),type:r.type,amount:r2(r.amt),description:r.desc,category:r.cat,date:r.date,tag:'Ben',installments:1,currentInstallment:1,accountId:a.id,viaCard:'',imported:true});
+  saveState();closeModal('ekstre-modal');renderAll();showToast(sel.length+' işlem eklendi');
+};
+
+// ---------- bildirimler (otomatik işlemler: 1 gün önce + günü geldiğinde) ----------
+const NAT=()=>{try{return!!(W.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())}catch(e){return false}};
+const LN=()=>{try{return NAT()&&Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications||null}catch(e){return null}};
+const nf=()=>{if(!state.notif)state.notif={on:true,hour:9,before:true,same:true};return state.notif;};
+function notifPlan(now){
+  now=now||Date.now();const n=nf(),hr=Number.isInteger(n.hour)?n.hour:9,out=[],base=new Date();
+  const add=(y,mo,d,title,body)=>{const at=new Date(y,mo,d,hr,0,0);if(at.getTime()>now+30000)out.push({at,title,body});};
+  const accName=id=>{const a=accOf(id);return a?' ('+a.name+')':'';};
+  const occ=(day,fn)=>{for(let k=0;k<3;k++){const y=new Date(base.getFullYear(),base.getMonth()+k,1),last=new Date(y.getFullYear(),y.getMonth()+1,0).getDate(),d=Math.min(day,last);fn(y.getFullYear(),y.getMonth(),d);}};
+  for(const r of (state.recurring||[])){
+    if(!r.active)continue;const inc=r.type==='gelir',amt=tl2(r.amount),ac=accName(r.accountId),ask=r.ask||!(r.amount>0);
+    occ(r.day,(y,m,d)=>{
+      if(ask){
+        if(n.before)add(y,m,d-1,inc?'Yarın gelirin var 💰':'Yarın ödeme var 📅',`Yarın ${r.name} ${inc?'gelirin':'ödemen'} var${ac}. Tutar değişken: günü gelince uygulamadan tutarı gireceksin.`);
+        if(n.same)add(y,m,d,inc?'Bugün gelir günü 💰':'Bugün ödeme günü 📅',`Bugün ${r.name} ${inc?'gelirin':'ödemen'} günü${ac}. Ne kadar olduğunu girmek için uygulamayı aç.`);
+        return;
+      }
+      if(n.before)add(y,m,d-1,inc?'Yarın gelirin var 💰':'Yarın ödeme var 📅',inc?`Yarın ${r.name} gelirin yatacak: +${amt}${ac}.`:`Yarın ${r.name} ödemesi gerçekleşecek: ${amt}${ac}.`);
+      if(n.same)add(y,m,d,inc?'Bugün gelir günü 💰':'Bugün ödeme günü ✅',inc?`Bugün ${r.name} gelirin günü: +${amt}${ac}. Kayıt uygulamayı açınca otomatik düşer.`:`Bugün ${r.name} ödemesi gerçekleşti: ${amt}${ac}. Kayıt uygulamayı açınca otomatik düşer.`);
+    });
+  }
+  for(const b of (state.fixedBills||[])){
+    if(b.paid)continue;const m=/\d{1,2}/.exec(String(b.dueDate||''));const day=m?+m[0]:0;if(!(day>=1&&day<=31))continue;
+    const amt=tl2(b.amount);
+    occ(day,(y,mo,d)=>{
+      if(n.before)add(y,mo,d-1,'Yarın ödeme var 📅',`Yarın ${b.name} ödemen var: ${amt}.`);
+      if(n.same)add(y,mo,d,'Bugün ödeme günü 📅',`Bugün ${b.name} ödeme günü: ${amt}. Ödediysen listeden işaretle.`);
+    });
+  }
+  return out.sort((a,b)=>a.at-b.at);
+}
+let notifState='',nT=null;
+async function notifSync(ask){
+  const L=LN();if(!L)return;
+  try{
+    const pend=await L.getPending();const mine=(pend.notifications||[]).filter(x=>x.id>=1000);
+    if(mine.length)await L.cancel({notifications:mine.map(x=>({id:x.id}))});
+    const n=nf();if(!n.on){notifState='off';return;}
+    const hasAny=(state.recurring||[]).length||(state.fixedBills||[]).length;
+    if(!n.asked&&hasAny){ask=true;n.asked=true;}
+    let p=(await L.checkPermissions()).display;if(p!=='granted'&&ask)p=(await L.requestPermissions()).display;
+    if(p!=='granted'){notifState='perm';return;}
+    try{await L.createChannel({id:'odeme',name:'Ödeme hatırlatmaları',description:'Otomatik gelir ve gider günleri',importance:4,visibility:1});}catch(e){}
+    const plan=notifPlan().slice(0,60);
+    if(plan.length)await L.schedule({notifications:plan.map((x,i)=>({id:1000+i,title:x.title,body:x.body,largeBody:x.body,smallIcon:'ic_stat_kasa',iconColor:'#10B981',channelId:'odeme',schedule:{at:x.at,allowWhileIdle:true}}))});
+    notifState='ok:'+plan.length;
+  }catch(e){notifState='err';}
+}
+const notifSoon=()=>{if(!LN())return;clearTimeout(nT);nT=setTimeout(()=>notifSync(false),1500);};
+const _saveState=W.saveState;
+W.saveState=function(){const r=_saveState.apply(this,arguments);notifSoon();return r;};
+W.openNotif=function(){
+  const n=nf();editCtx={kind:'notif'};
+  const hrs=[7,8,9,10,12,15,18,20,21].map(h=>`<option value="${h}"${n.hour===h?' selected':''}>${pad(h)}:00</option>`).join('');
+  const chk=(id,on,t)=>`<label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"><input type="checkbox" id="${id}" ${on?'checked':''} class="w-4 h-4 accent-emerald-500"> ${t}</label>`;
+  const st=!NAT()?'Bildirimler yalnızca telefondaki Android uygulamasında çalışır.':notifState==='perm'?'Bildirim izni verilmemiş. Telefon ayarlarından Bütçem için bildirimlere izin ver.':notifState.startsWith('ok:')?notifState.slice(3)+' bildirim planlandı.':'';
+  $('edit-title').textContent='Ödeme ve gelir bildirimleri';
+  $('edit-form').innerHTML=chk('nt-on',n.on,'Bildirimleri aç')
+    +chk('nt-before',n.before,'Gününden 1 gün önce haber ver')+chk('nt-same',n.same,'Günü geldiğinde haber ver')
+    +`<div><label class="${LBL}">Bildirim saati</label><select id="nt-hour" class="${INP}">${hrs}</select></div>`
+    +`<p class="text-[11px] text-slate-500 dark:text-slate-400">Otomatik gelir/giderler ve ödenmemiş sabit giderler için gelir. Örnek: «Yarın Kira ödemesi gerçekleşecek: ₺15.000,00 (Ziraat)». ${st}</p>`
+    +`<button type="button" onclick="notifTest()" class="${BTN2} w-full">Test bildirimi gönder</button>`+BTNS;
+  openModal('edit-modal');
+};
+W.notifTest=async function(){
+  const L=LN();if(!L)return showToast('Test yalnızca Android uygulamasında çalışır');
+  try{let p=(await L.checkPermissions()).display;if(p!=='granted')p=(await L.requestPermissions()).display;if(p!=='granted')return showToast('Bildirim izni verilmedi');
+    try{await L.createChannel({id:'odeme',name:'Ödeme hatırlatmaları',description:'Otomatik gelir ve gider günleri',importance:4,visibility:1});}catch(e){}
+    await L.schedule({notifications:[{id:901,title:'Yarın ödeme var 📅',body:'Yarın Kira ödemesi gerçekleşecek: ₺15.000,00 (Ziraat). Bu bir test bildirimidir.',smallIcon:'ic_stat_kasa',iconColor:'#10B981',channelId:'odeme',schedule:{at:new Date(Date.now()+4000),allowWhileIdle:true}}]});
+    showToast('4 saniye içinde bildirim gelecek');}catch(e){showToast('Test gönderilemedi');}
+};
+
 // ---------- başlangıç ----------
 window.addEventListener('DOMContentLoaded',()=>{
   const f=$('tx-filter-cat');
   if(f)f.innerHTML='<option>Tümü</option>'+EXP.concat(INC).map(c=>`<option value="${E(c)}">${E(c)}</option>`).join('');
+  {const tot=$('rec-inc-total');const row=tot&&tot.parentElement&&tot.parentElement.parentElement;
+   if(row&&!$('bell-btn')){const b=document.createElement('button');b.id='bell-btn';b.type='button';b.setAttribute('onclick','openNotif()');b.className='text-xs px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 font-semibold flex items-center gap-1';b.innerHTML='<i data-lucide="bell" class="w-3.5 h-3.5"></i> Bildirimler';row.appendChild(b);}}
+  setTimeout(()=>notifSync(false),2500);
   setTimeout(()=>fetchRates(false),700);
   setInterval(()=>fetchRates(false),10*60000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)fetchRates(false);});

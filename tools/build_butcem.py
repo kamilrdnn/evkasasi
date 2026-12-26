@@ -25,13 +25,13 @@ assert src.count('onclick="confirmResetData()"') == 1
 src = src.replace('onclick="confirmResetData()"', 'onclick="resetAsk(this)"')
 # 3) ek katman
 assert src.count("</body>") == 1
-src = src.replace("</body>", "<script>\n" + extra + "\n</script>\n</body>")
+src = src.replace("</body>", "@@PDFJS@@\n<script>\n" + extra + "\n</script>\n</body>")
 
 # 4) tailwind derlemesi
 work = os.environ.get("BUTCEM_BUILD", "/tmp/butcem_build"); os.makedirs(work, exist_ok=True)
 if not os.path.isdir(os.path.join(work, "node_modules/tailwindcss")):
     subprocess.run(["npm", "init", "-y"], cwd=work, stdout=subprocess.DEVNULL, check=True)
-    subprocess.run(["npm", "i", "tailwindcss@3.4.17", "chart.js@4.4.7", "lucide@0.468.0"], cwd=work, check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(["npm", "i", "tailwindcss@3.4.17", "chart.js@4.4.7", "lucide@0.468.0", "pdfjs-dist@3.11.174"], cwd=work, check=True, stdout=subprocess.DEVNULL)
 open(os.path.join(work, "page.html"), "w", encoding="utf-8").write(src)
 open(os.path.join(work, "tw.config.js"), "w").write("""module.exports={darkMode:'class',content:['./page.html'],theme:{extend:{fontFamily:{sans:['ui-sans-serif','system-ui','-apple-system','Segoe UI','Roboto','Helvetica Neue','Arial','sans-serif']},colors:{navy:{800:'#1E293B',900:'#0F172A',950:'#090E1A'},emerald:{400:'#34D399',500:'#10B981',600:'#059669'}}}}};""")
 open(os.path.join(work, "in.css"), "w").write("@tailwind base;@tailwind components;@tailwind utilities;")
@@ -41,6 +41,7 @@ rd = lambda p: open(os.path.join(work, p), encoding="utf-8").read().replace("</s
 src = src.replace("@@TAILWIND@@", "<style>" + css + "</style>")
 src = src.replace("@@CHART@@", "<script>" + rd("node_modules/chart.js/dist/chart.umd.js") + "</script>")
 src = src.replace("@@LUCIDE@@", "<script>" + rd("node_modules/lucide/dist/umd/lucide.min.js") + "</script>")
+src = src.replace("@@PDFJS@@", '<script type="text/plain" id="pdfjs-lib">' + rd("node_modules/pdfjs-dist/build/pdf.min.js") + '</script><script type="text/plain" id="pdfjs-worker">' + rd("node_modules/pdfjs-dist/build/pdf.worker.min.js") + '</script>')
 assert src.count('VER="__SURUM__"') == 1
 open(out, "w", encoding="utf-8").write(src)
 print("tamam", out, round(len(src) / 1024), "KB")
