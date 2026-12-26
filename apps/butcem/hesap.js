@@ -210,8 +210,14 @@ function renderStrip(){
   const T=kasaTotals();
   const chip=(lbl,val,cls,tab)=>`<button onclick="switchTab('${tab}')" class="text-left p-3.5 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 shadow-sm"><span class="text-[10px] uppercase tracking-wider text-slate-400 block">${lbl}</span><span class="money-val text-base font-bold ${cls}">${val}</span></button>`;
   el.innerHTML=chip('Nakit',tl2(T.nakit),'text-slate-900 dark:text-white','taksit')+chip('Banka',tl2(T.banka),'text-slate-900 dark:text-white','taksit')
-    +chip('Kart borcu',tl2(T.borc),T.borc>0?'text-rose-500':'text-slate-900 dark:text-white','taksit')+chip('Altın + Döviz',tl2(T.altin+T.doviz),'text-amber-600 dark:text-amber-400','varlik');
+    +chip('Kart borcu',tl2(T.borc),T.borc>0?'text-rose-500':'text-slate-900 dark:text-white','taksit')+chip('Altın + Döviz',tl2(T.altin+T.doviz),'text-amber-600 dark:text-amber-400','varlik')
+    +`<div class="col-span-2 md:col-span-4 flex items-center gap-2 p-3 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 shadow-sm">
+      <button onclick="goRec()" class="flex-1 min-w-0 text-left flex items-center gap-3"><span class="p-2 rounded-xl bg-emerald-500/10 text-emerald-500 shrink-0"><i data-lucide="repeat" class="w-4 h-4"></i></span>
+      <span class="min-w-0"><span class="block text-sm font-semibold text-slate-900 dark:text-white">Otomatik aylık işlemler</span><span class="block text-[11px] text-slate-500 dark:text-slate-400">${(state.recurring||[]).length?(state.recurring||[]).filter(r=>r.active).length+' aktif kayıt · liste ve düzenleme':'Maaş, kira, fatura… her ay kendiliğinden eklensin'}</span></span></button>
+      <button onclick="openEdit('rec',null)" class="shrink-0 text-xs px-3 py-2 rounded-xl bg-emerald-500 text-white font-semibold flex items-center gap-1"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Ekle</button></div>`;
+  if(window.lucide)lucide.createIcons();
 }
+W.goRec=function(){switchTab('taksit');setTimeout(()=>{const c=$('rec-card');if(c)c.scrollIntoView({behavior:'smooth',block:'start'});},120);};
 
 // kasa ekle/düzenle (edit-modal içinde)
 const BTNS=`<div class="flex gap-2 pt-2"><button type="button" onclick="closeModal('edit-modal')" class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1E293B] text-sm font-medium text-slate-700 dark:text-slate-300">İptal</button><button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-semibold">Kaydet</button></div>`;
