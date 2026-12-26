@@ -41,6 +41,8 @@ button{font-family:inherit;cursor:pointer;transition:transform .12s,opacity .2s}
 button.b{width:100%;padding:13px;margin-top:6px;border:0;border-radius:16px;background:linear-gradient(135deg,#0f766e,#14b8a6);color:#fff;font-weight:700;font-size:15px;box-shadow:0 8px 18px rgba(15,118,110,.25)}
 button.g{background:none;border:1.5px solid var(--line);color:var(--tx);border-radius:12px;padding:7px 12px}
 .tabs{display:flex;gap:6px;margin-bottom:10px;background:var(--card);padding:5px;border-radius:18px;border:1px solid var(--line)}.tabs button{flex:1;padding:9px 2px;border:0;border-radius:14px;background:none;color:var(--mut);font-weight:600;transition:all .25s}.tabs .on{background:linear-gradient(135deg,#0f766e,#14b8a6);color:#fff;box-shadow:0 6px 14px rgba(15,118,110,.25)}
+.bk{display:flex;flex-wrap:wrap;gap:8px}.bk button{border:1.5px solid var(--line);background:var(--bg2);color:var(--tx);border-radius:999px;padding:9px 14px;font-size:14px;transition:all .2s}.bk button.on{background:linear-gradient(135deg,#0f766e,#14b8a6);color:#fff;border-color:transparent;box-shadow:0 6px 14px rgba(15,118,110,.25)}
+.row2{display:flex;gap:8px;align-items:flex-end}.row2>div{flex:1;min-width:0}
 label{font-size:12px;color:var(--mut);margin-left:2px}
 </style></head><body>
 <main id="main"></main><nav id="nav"></nav>
@@ -710,7 +712,7 @@ function forecastMonthEnd(input               )           {
 }
 
 
-const KEY="evkasasi.v1";
+const KEY="evkasasi.v1",VER="__SURUM__";
 const CH={CASH:"CASH",BANK_CARD:"BANK",CREDIT_CARD:"CREDIT_CARD",EFT:"BANK"};
 const CHN={CASH:"Nakit",BANK_CARD:"Banka Kartı",CREDIT_CARD:"Kredi Kartı",EFT:"Havale/EFT"};
 const ATN={CASH:"Nakit kasa",BANK:"Banka",CREDIT_CARD:"Kredi kartı",SAVINGS:"Tasarruf"};
@@ -743,7 +745,7 @@ const row=(a,b,c)=>`<div class="r"><span>${a}</span><b class="${c||""}">${b}</b>
 const card=(h,b)=>`<div class="c">${h?`<h2>${h}</h2>`:""}${b}</div>`;
 function ozet(){
  const hd=`<div class="hs">${hello()} 👋</div><div class="hd">${trDate()}</div>`;
- if(!S.accounts.length)return `<div class="hero">${hd}<div class="hl">Hoş geldin!</div><div style="margin-top:6px">Başlamak için <b>Hesaplar</b> sekmesinden nakit kasanı, bankalarını ve kartlarını ekle. Sonra <b>Ekle</b> ile işlem girmeye başla.</div></div>`;
+ if(!S.accounts.length)return `<div class="hero">${hd}<div class="hl">Hoş geldin!</div><div style="margin-top:6px">Birkaç dokunuşla bankalarını ve kartlarını ekleyelim. Sadece hesabındaki parayı yazman yeter.</div><button class="b" style="background:#fff;color:#0f766e;box-shadow:none" onclick="A.go('kurulum')">⚡ Hızlı kurulumu başlat</button></div>`;
  const t=T(),bal=computeBalances(S.accounts,S.txs,S.inst,t),tt=totals(S.accounts,bal);
  const f=forecastMonthEnd({accounts:S.accounts,transactions:S.txs,installments:S.inst,rules:S.rules,handledKeys:handled(),today:t,variableEstimates:lastRecurringAmounts(S.txs)});
  const ym=monthOf(t),a=mstats(ym),b=mstats(addMonths(ym,-1));let h="";
@@ -774,19 +776,48 @@ function liste(){const L=S.txs.slice().sort((a,b)=>a.date<b.date?1:a.date>b.date
  return card("Son işlemler",L.map(t=>{let lbl,cl="",sg="";if(t.type==="TRANSFER"){lbl=TRANSFER_LABELS[transferKind(t,m)]}else{lbl=catName(t.categoryId);if(t.type==="INCOME"){cl="ok";sg="+"}else sg="−"}
  const a=m.get(t.accountId);return `<div class="r"><span class="ic">${t.type==="TRANSFER"?"🔄":em(t.categoryId)}</span><span style="flex:1">${E(lbl)}${t.isInstallmentOrigin?" (taksitli)":""}<br><span class="m">${t.date} · ${E(a?a.name:"?")}${t.note?" · "+E(t.note):""}</span></span><span style="text-align:right"><b class="${cl}">${sg}${formatTRY(t.amountKrs)}</b><br><button class="g" onclick="A.del('${t.id}')">${armed===t.id?"Emin misin?":"Sil"}</button></span></div>`}).join(""))}
 function hesap(){const bal=computeBalances(S.accounts,S.txs,S.inst,T());
- let h=card("Hesaplarım",S.accounts.map(a=>{const card_=a.type==="CREDIT_CARD",op=card_?-a.openingBalanceKrs:a.openingBalanceKrs;return `<div style="border-bottom:1px solid var(--line);padding:6px 0">${row(AEM[a.type]+" "+E(a.name)+` <span class="m">${ATN[a.type]}${a.isActive?"":" (pasif)"}</span>`,formatTRY(card_?-bal.get(a.id):bal.get(a.id)))}<label>${card_?"Açılış borcu":"Açılış bakiyesi"} düzelt</label><div style="display:flex;gap:6px"><input id="ob_${a.id}" value="${(op/100).toFixed(2).replace(".",",")}"><button class="g" onclick="A.fix('${a.id}')">Düzelt</button><button class="g" onclick="A.tog('${a.id}')">${a.isActive?"Pasif yap":"Aktif yap"}</button></div></div>`}).join("")||"<p class='m'>Henüz hesap yok.</p>");
+ let h=card("",`<button class="b" style="margin:0" onclick="A.go('kurulum')">⚡ Hızlı ekle: listeden banka seç</button>`)+card("Hesaplarım",S.accounts.map(a=>{const card_=a.type==="CREDIT_CARD",op=card_?-a.openingBalanceKrs:a.openingBalanceKrs;return `<div style="border-bottom:1px solid var(--line);padding:6px 0">${row(AEM[a.type]+" "+E(a.name)+` <span class="m">${ATN[a.type]}${a.isActive?"":" (pasif)"}</span>`,formatTRY(card_?-bal.get(a.id):bal.get(a.id)))}<label>${card_?"Açılış borcu":"Açılış bakiyesi"} düzelt</label><div style="display:flex;gap:6px"><input id="ob_${a.id}" value="${(op/100).toFixed(2).replace(".",",")}"><button class="g" onclick="A.fix('${a.id}')">Düzelt</button><button class="g" onclick="A.tog('${a.id}')">${a.isActive?"Pasif yap":"Aktif yap"}</button></div></div>`}).join("")||"<p class='m'>Henüz hesap yok.</p>");
  return h+card("Hesap ekle",`<label>Ad</label><input id="an" placeholder="Ör. Ziraat, Nakit Kasa"><label>Tür</label><select id="at">${opts(Object.entries(ATN))}</select><label>Açılış bakiyesi (kart için mevcut borç)</label><input id="ao" inputmode="decimal" placeholder="0,00"><label>Kart limiti</label><input id="al" inputmode="decimal"><label>Kart kesim günü</label><input id="ac" inputmode="numeric"><label>Kart son ödeme günü</label><input id="ad" inputmode="numeric"><button class="b" onclick="A.addAcc()">Hesabı ekle</button>`)}
 function diger(){const m=byId();let h=card("",`<div class="bub" style="margin:0">🔁 Her ay tekrar eden maaş, kira, fatura gibi kalemleri buradan ekleyebilir ya da <b>Ekle</b> ekranında <b>Tekrar</b> seçeneğiyle oluşturabilirsin.</div>`);
  if(pending.length)h+=card("Bekleyen ödemeler",pending.map((p,i)=>`<div style="border-bottom:1px solid var(--line);padding:6px 0">${row(E(p.name)+` <span class="m">${p.dueDate}${p.overdue?" · vadesi geçti":""}</span>`,"")}<div style="display:flex;gap:6px"><input id="pp${i}" inputmode="decimal" placeholder="Tutar" value="${p.suggestedAmountKrs?(p.suggestedAmountKrs/100).toFixed(2).replace(".",","):""}"><button class="g" onclick="A.pay('${p.key}',${i})">${p.kind==="INCOME"?"Aldım":"Öde"}</button><button class="g" onclick="A.skip('${p.key}')">Atla</button></div></div>`).join(""));
  h+=card("Sabit ödemeler",(S.rules.map(r=>{const n=nextDueDate(r,handled(),T());return row(E(r.name)+` <span class="m">${r.kind==="INCOME"?"GELİR · ":""}her ayın ${r.dayOfMonth}. günü · ${r.method==="AUTO"&&r.amountKrs?"otomatik":"elle"}${r.isActive?"":" · pasif"}${n?" · sonraki "+n:""}</span>`,r.amountKrs?formatTRY(r.amountKrs):"değişken")+`<button class="g" onclick="A.togRule('${r.id}')">${r.isActive?"Pasif yap":"Aktif yap"}</button>`}).join("")||"<p class='m'>Henüz sabit ödeme yok.</p>"));
  h+=card("Sabit ödeme ekle",`<label>Tür</label><select id="rk" onchange="A.rkind()"><option value="EXPENSE">Gider (kira, fatura, abonelik)</option><option value="INCOME">Gelir (maaş vb.)</option></select><label>Ad</label><input id="rn" placeholder="Ör. Kira, Maaş"><label>Tutar (her ay değişiyorsa boş bırak)</label><input id="ra" inputmode="decimal"><label>Ayın günü</label><input id="rd" inputmode="numeric"><label>Kategori</label><select id="rc">${catOpts("EXPENSE")}</select><label>Hangi hesaptan / hesaba</label><select id="rf">${accOpts(a=>a.type!=="SAVINGS")}</select><label>Yöntem</label><select id="rm"><option value="AUTO">Otomatik işle (tutar sabitse kendiliğinden)</option><option value="MANUAL">Her seferinde ben onaylarım</option></select><button class="b" onclick="A.addRule()">Ekle</button>`);
  h+=card("Yedek",`<p class="m">Verilerin yalnızca bu telefonun tarayıcısında durur. Düzenli yedek al: metni kopyalayıp bir yere (not, e-posta) kaydet.</p><button class="b" onclick="A.exp()">Yedeği göster</button><textarea id="bk" rows="5" placeholder="Yedek metni burada görünür; geri yüklemek için buraya yapıştır"></textarea><button class="g" style="width:100%" onclick="A.imp()">Bu metinden geri yükle</button><button class="g" style="width:100%;margin-top:8px" onclick="A.wipe()">${armed==="wipe"?"Tüm veri silinecek, emin misin?":"Tüm veriyi sil"}</button>`);
+ h+=`<p class="m" style="text-align:center;margin:4px 0 10px">Ev Kasası · ${VER.startsWith("__")?"önizleme sürümü":"sürüm "+VER}</p>`;
  return h}
-function render(){const V={ozet,ekle,liste,hesap,diger};$("main").innerHTML=(msg?`<div class="al ${msgT}">${E(msg)}</div>`:"")+V[view]();
- $("nav").innerHTML=[["ozet","🏠","Özet"],["ekle","➕","Ekle"],["liste","🧾","İşlemler"],["hesap","👛","Hesaplar"],["diger","🔁","Otomatik"]].map(([k,i,l])=>`<button class="${view===k?"on":""}" onclick="A.go('${k}')"><span class="ni">${i}</span>${l}</button>`).join("")}
+const BANKS=["Ziraat Bankası","Halkbank","VakıfBank","İş Bankası","Garanti BBVA","Akbank","Yapı Kredi","QNB","DenizBank","TEB","ING","Enpara","Kuveyt Türk","Albaraka Türk","Fibabanka","Şekerbank","Odeabank","Vakıf Katılım","Ziraat Katılım","Emlak Katılım","HSBC","Anadolubank"];
+let Q={cash:false,cashAmt:"",banks:[]};
+const qlist=()=>BANKS.concat(Q.banks.map(b=>b.n).filter(n=>!BANKS.includes(n)));
+function qsync(){if(!$("qroot"))return;if($("qca"))Q.cashAmt=v("qca");Q.banks.forEach((b,i)=>{b.bal=v("qb"+i);b.cards.forEach((c,j)=>{const k=i+"_"+j;c.nm=v("qn"+k);c.debt=v("qd"+k);c.lim=v("ql"+k);c.cut=v("qk"+k);c.due=v("qu"+k)})})}
+function kurulum(){
+ const have=new Set(S.accounts.map(a=>a.name.toLowerCase()));
+ let h=card("",`<div class="bub" style="margin:0">⚡ <b>Hızlı kurulum:</b> bankana dokun, hesapta kaç lira olduğunu yaz, bitti. Kredi kartın varsa "kart ekle"ye bas. Yanlış yazarsan sonra Hesaplar sekmesinden düzeltirsin.</div>`);
+ h+=`<div id="qroot">`;
+ h+=card("Nakit",`<div class="bk"><button class="${Q.cash?"on":""}" onclick="A.qcash()">💵 Cebimde nakit var</button></div>`+(Q.cash?`<label>Ne kadar nakit var?${have.has("nakit kasa")?" (Nakit Kasa zaten ekli, atlanacak)":""}</label><input id="qca" inputmode="decimal" placeholder="0,00" value="${E(Q.cashAmt)}">`:""));
+ h+=card("Bankalarım (dokunarak seç)",`<div class="bk">${qlist().map((n,i)=>`<button class="${Q.banks.some(b=>b.n===n)?"on":""}" onclick="A.qbank(${i})">${E(n)}</button>`).join("")}</div><div class="row2" style="margin-top:10px"><div><input id="qx" placeholder="Listede yoksa banka adını yaz"></div><button class="g" style="height:44px;margin-bottom:6px" onclick="A.qadd()">Ekle</button></div>`);
+ Q.banks.forEach((b,i)=>{h+=card("🏦 "+E(b.n)+(have.has(b.n.toLowerCase())?" · zaten ekli, atlanacak":""),`<label>Hesapta şu an ne kadar var? (yoksa boş bırak)</label><input id="qb${i}" inputmode="decimal" placeholder="0,00" value="${E(b.bal)}">`+b.cards.map((c,j)=>{const k=i+"_"+j;return `<div style="border-top:1px dashed var(--line);margin-top:8px;padding-top:8px"><div class="r"><b>💳 Kart ${j+1}</b><button class="g" onclick="A.qdel(${i},${j})">Kaldır</button></div><label>Kart adı (isteğe bağlı, ör. Bonus)</label><input id="qn${k}" value="${E(c.nm)}"><div class="row2"><div><label>Şu anki borç</label><input id="qd${k}" inputmode="decimal" placeholder="0,00" value="${E(c.debt)}"></div><div><label>Limit</label><input id="ql${k}" inputmode="decimal" placeholder="0,00" value="${E(c.lim)}"></div></div><div class="row2"><div><label>Hesap kesim günü</label><input id="qk${k}" inputmode="numeric" placeholder="Ör. 15" value="${E(c.cut)}"></div><div><label>Son ödeme günü</label><input id="qu${k}" inputmode="numeric" placeholder="Ör. 25" value="${E(c.due)}"></div></div></div>`}).join("")+`<button class="g" style="width:100%;margin-top:8px" onclick="A.qcard(${i})">💳 Bu bankaya kredi kartı ekle</button>`)});
+ h+=`<button class="b" onclick="A.qsave()">✅ Hepsini kaydet</button></div>`;
+ return h}
+function render(){const V={ozet,ekle,liste,hesap,diger,kurulum};$("main").innerHTML=(msg?`<div class="al ${msgT}">${E(msg)}</div>`:"")+V[view]();
+ $("nav").innerHTML=[["ozet","🏠","Özet"],["ekle","➕","Ekle"],["liste","🧾","İşlemler"],["hesap","👛","Hesaplar"],["diger","🔁","Otomatik"]].map(([k,i,l])=>`<button class="${(view==="kurulum"?"hesap":view)===k?"on":""}" onclick="A.go('${k}')"><span class="ni">${i}</span>${l}</button>`).join("")}
 const A={S:()=>S,
  go(k){view=k;msg="";armed="";render();$("main").scrollTop=0},
  sub(k){sub=k;msg="";render()},
+ qcash(){qsync();Q.cash=!Q.cash;render()},
+ qbank(i){qsync();const n=qlist()[i],k=Q.banks.findIndex(b=>b.n===n);if(k>=0)Q.banks.splice(k,1);else Q.banks.push({n,bal:"",cards:[]});render()},
+ qadd(){qsync();const n=v("qx").trim();if(n&&!Q.banks.some(b=>b.n.toLowerCase()===n.toLowerCase()))Q.banks.push({n,bal:"",cards:[]});render()},
+ qcard(i){qsync();Q.banks[i].cards.push({nm:"",debt:"",lim:"",cut:"",due:""});render()},
+ qdel(i,j){qsync();Q.banks[i].cards.splice(j,1);render()},
+ qsave(){try{qsync();const have=new Set(S.accounts.map(a=>a.name.toLowerCase())),add=[],skip=[];
+  const mk=(name,type,ob,lim,cut,due)=>{if(have.has(name.toLowerCase())){skip.push(name);return}have.add(name.toLowerCase());add.push({id:uid(),name,type,openingBalanceKrs:ob,creditLimitKrs:lim,closingDay:cut,dueDay:due,isActive:true})};
+  if(!Q.cash&&!Q.banks.length)throw new Error("Önce nakit ya da en az bir banka seç.");
+  if(Q.cash)mk("Nakit Kasa","CASH",parseTL(Q.cashAmt||"0"),0,null,null);
+  for(const b of Q.banks){mk(b.n,"BANK",parseTL(b.bal||"0"),0,null,null);
+   b.cards.forEach((c,j)=>{const nm=c.nm.trim()?b.n+" "+c.nm.trim():b.n+" Kartı"+(j?" "+(j+1):""),cut=Number(c.cut),due=Number(c.due);
+    if(!(Number.isInteger(cut)&&cut>=1&&cut<=31&&Number.isInteger(due)&&due>=1&&due<=31))throw new Error(nm+": kesim ve son ödeme günü (1-31) yazılmalı. Kartın ekstresinde ya da bankanın uygulamasında yazar.");
+    mk(nm,"CREDIT_CARD",-Math.abs(parseTL(c.debt||"0")),parseTL(c.lim||"0"),cut,due)})}
+  S.accounts.push(...add);save();Q={cash:false,cashAmt:"",banks:[]};
+  ok(add.length?add.length+" hesap eklendi ✓"+(skip.length?" (zaten ekli olduğu için atlananlar: "+skip.join(", ")+")":""):"Seçtiklerin zaten ekli.");view="ozet"}catch(e){fail(e)}render()},
  chan(){$("acc").innerHTML=accOpts(a=>a.type===CH[v("ch")])},
  add(){try{let extra="";const k=parseTL(v("amt")),date=v("dt")||T(),note=v("nt");
   if(sub==="transfer"){const tx={id:uid(),date,type:"TRANSFER",channel:"EFT",accountId:v("fr"),counterAccountId:v("to"),categoryId:null,amountKrs:k,note,recurringKey:null,isInstallmentOrigin:false};check(tx);S.txs.push(tx)}
