@@ -977,4 +977,5 @@ window.addEventListener('DOMContentLoaded',()=>{
   setInterval(()=>fetchRates(false),10*60000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)fetchRates(false);});
 });
+/*@@EKLER@@*/
 })();
