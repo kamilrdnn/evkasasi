@@ -274,6 +274,16 @@ W.accChanged=function(prefix){
 const val=id=>{const e=$(id);return e?e.value:''};
 
 W.txSetMode=function(k){drawTx(k,{amt:val('tx-amount'),desc:val('tx-desc'),date:val('tx-date')});};
+const MAYLAR=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+function shiftMonth(dateStr,off){const d=new Date((dateStr||todayStr()).slice(0,7)+'-01T00:00:00');d.setMonth(d.getMonth()+off);return d.getFullYear()+'-'+pad(d.getMonth()+1);}
+function monthLabel(ym){const [y,m]=ym.split('-').map(Number);return MAYLAR[m-1]+' '+y;}
+function monthSel(id,dateStr,off,onch){
+  const o=[[-1,''],[0,' (işlem tarihi)'],[1,'']].map(([k,t])=>`<option value="${k}"${k===off?' selected':''}>${monthLabel(shiftMonth(dateStr,k))}${t}</option>`).join('');
+  return `<label class="${LBL}">Hangi aya sayılsın?</label><select id="${id}" class="${INP}"${onch?` onchange="${onch}"`:''}>${o}</select><p class="text-[11px] text-slate-500 mt-1">Para tarihinde kasaya girer/çıkar; aylık gelir-gider toplamı ve zarflarda seçtiğin ay görünür. Örn. 31 Aralık maaşı → Ocak.</p>`;
+}
+let txMOff=0;
+W.txMonthDraw=function(){const b=$('tx-mbox');if(!b)return;const sel=$('tx-cm');if(sel)txMOff=parseInt(sel.value,10)||0;b.innerHTML=monthSel('tx-cm',val('tx-date')||todayStr(),txMOff,"txMonthDraw()");};
+W.edMonthDraw=function(){const b=$('ed-mbox'),d=$('ed-date');if(!b||!d)return;const sel=$('ed-cm'),off=sel?parseInt(sel.value,10)||0:0;b.innerHTML=monthSel('ed-cm',d.value||todayStr(),off,'');};
 function drawTx(mode,keep,pre){
   txMode=mode;keep=keep||{};pre=pre||{};
   const tab=(k,l)=>`<button type="button" onclick="txSetMode('${k}')" class="py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${txMode===k?'bg-white dark:bg-[#0F172A] shadow-sm '+MC[k]:'text-slate-500 dark:text-slate-400'}">${l}</button>`;
@@ -286,7 +296,8 @@ function drawTx(mode,keep,pre){
   else h+=`<div id="tx-accbox"></div><div id="tot-accbox"></div>`;
   if(m!=='transfer')h+=`<div><label class="${LBL}">Kategori</label><select id="tx-category" class="${INP}">${catOptions(m==='gelir'?'Maaş / Gelir':'Market',m==='gelir'?'gelir':'gider')}</select></div>`;
   h+=`<div><label class="${LBL}">Açıklama / not ${m==='transfer'?'(isteğe bağlı)':'(isteğe bağlı)'}</label><input type="text" id="tx-desc" placeholder="Örn: Haftalık market" value="${E(keep.desc||'')}" class="${INP}"></div>`;
-  h+=`<div><label class="${LBL}">Tarih</label><input type="date" id="tx-date" value="${E(keep.date||todayStr())}" required class="${INP}"></div>`;
+  h+=`<div><label class="${LBL}">Tarih</label><input type="date" id="tx-date" value="${E(keep.date||todayStr())}" required oninput="txMonthDraw()" class="${INP}"></div>`;
+  if(m==='gider'||m==='gelir')h+=`<div id="tx-mbox"></div>`;
   if(m==='gider'||m==='gelir')h+=`<div><label class="${LBL}">Tekrar</label><select id="tx-rep" class="${INP}"><option value="">Tek seferlik</option><option value="1">Her ay otomatik ekle (aynı tutar, aynı gün)</option><option value="ASK">Her ay hatırlat, tutarı ben gireyim</option></select><p class="text-[11px] text-slate-500 mt-1">Günü gelince ve 1 gün önce bildirim gelir. <button type="button" onclick="closeModal('tx-modal');openNotif()" class="underline text-emerald-600">Bildirim ayarı</button></p></div>`;
   h+=`<button type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-sm shadow-lg shadow-emerald-500/25 transition-all">Kaydet</button>`;
   $('tx-form-body').innerHTML=h;
@@ -294,6 +305,7 @@ function drawTx(mode,keep,pre){
   else if(m==='gelir')fillAcc('tx','nakitbanka',pre.acc,'','Hangi kasaya girdi?',true);
   else if(m==='taksit')fillAcc('tx','kart',pre.acc,'','Hangi kartla?');
   else{fillAcc('tx','nakitbanka',pre.from,'','Nereden?',true);fillAcc('tot','all',pre.to,'','Nereye? (kart seçersen kart ödemesi olur)',true);}
+  if(m==='gider'||m==='gelir'){txMOff=0;txMonthDraw();}
   txPrev();
 }
 W.txPrev=function(){
@@ -311,6 +323,7 @@ W.handleAddTransaction=function(e){
   if(!(amount>0))return showToast('Tutarı gir');
   const date=val('tx-date')||todayStr(),note=(val('tx-desc')||'').trim();
   const base={id:nid(),date,tag:'Ben',installments:1,currentInstallment:1};
+  if((m==='gider'||m==='gelir')&&$('tx-cm')){const o=parseInt(val('tx-cm'),10)||0;if(o)base.countMonth=shiftMonth(date,o);}
   const accId=val('tx-acc'),via=val('tx-via')||'';
   if(m==='transfer'){
     const f=accOf(accId),to=accOf(val('tot-acc'));
@@ -380,7 +393,11 @@ function injectAcc(type,accId,via){
 }
 W.openEdit=function(kind,id){
   _openEdit(kind,id);
-  if(kind==='tx'){const t=state.transactions.find(x=>x.id===id);if(t&&t.type!=='transfer')injectAcc(t.type,t.accountId,t.viaCard||'');}
+  if(kind==='tx'){const t=state.transactions.find(x=>x.id===id);if(t&&t.type!=='transfer'){injectAcc(t.type,t.accountId,t.viaCard||'');
+    const f=$('edit-form'),d=$('ed-date');
+    if(f&&d&&t.installments<=1){const off=t.countMonth?(['-1','0','1'].map(Number).find(k=>shiftMonth(t.date,k)===t.countMonth)||0):0;
+      const box=document.createElement('div');box.id='ed-mbox';f.insertBefore(box,f.lastElementChild);box.innerHTML=monthSel('ed-cm',t.date,off,'');
+      d.addEventListener('input',edMonthDraw);}}}
   else if(kind==='rec'){const r=id==null?{type:'gider'}:(state.recurring||[]).find(x=>x.id===id);if(r)injectAcc(r.type,r.accountId,r.viaCard||'');
     const am=$('ed-amount');if(am){am.required=false;am.removeAttribute('min');am.placeholder='Her ay değişiyorsa boş bırak';if(!(+am.value>0))am.value='';
       const lb=am.parentElement&&am.parentElement.querySelector('label');if(lb)lb.textContent='Tutar (₺) · her ay değişiyorsa boş bırak, günü gelince bildirimle sorulur';}}
@@ -421,8 +438,9 @@ W.saveEdit=function(e){
   }
   if(kind==='tx'){
     const t=state.transactions.find(x=>x.id===id);
-    const acc=val('ed-acc'),via=val('ed-via')||'';
+    const acc=val('ed-acc'),via=val('ed-via')||'',cmo=$('ed-cm')?parseInt(val('ed-cm'),10)||0:null;
     _saveEdit(e);
+    if(t&&cmo!==null){if(cmo)t.countMonth=shiftMonth(t.date,cmo);else delete t.countMonth;saveState();renderAll();}
     if(t&&acc&&accOf(acc)){
       t.accountId=acc;t.viaCard=t.type==='gider'?via:'';
       if(t.type==='gelir'&&accOf(acc).type==='kart'){const a=state.accounts.find(x=>x.type!=='kart');if(a)t.accountId=a.id;t.viaCard='';}
@@ -456,7 +474,7 @@ W.askDel=function(btn,kind,id){
 W.renderEnvelopes=function(){
   const box=$('envelopes-grid');if(!box)return;
   const ym=todayStr().slice(0,7),spent={};
-  state.transactions.filter(t=>t.type==='gider'&&(t.date||'').slice(0,7)===ym).forEach(t=>{const z=zarfOf(t.category);spent[z]=(spent[z]||0)+t.amount;});
+  state.transactions.filter(t=>t.type==='gider'&&txMonth(t)===ym).forEach(t=>{const z=zarfOf(t.category);spent[z]=(spent[z]||0)+t.amount;});
   box.innerHTML=Object.keys(ZARF).map(k=>{
     const z=ZARF[k],limit=+state.envelopes[k]||0,sp=spent[k]||0,over=limit>0&&sp>limit,pct=limit>0?Math.min(100,Math.round(sp/limit*100)):0;
     return `<div class="p-4 rounded-xl bg-slate-50 dark:bg-[#1E293B]/50 border ${over?'border-rose-400/60':'border-slate-200/80 dark:border-slate-700/60'}">
@@ -588,8 +606,10 @@ W.kurSave=function(){
 
 // ---------- ekstre yükleme ----------
 const KEYS=[
+  [/UBER ?EATS|GETİR ?YEMEK|YEMEKSEPETI|YEMEKSEPETİ|TRENDYOL ?YEMEK/i,'Dışarıda Yemek'],
+  [/ELEKTRİKLİ|ELEKTRIKLI|EV ALET|ARÇELİK|ARCELIK|VESTEL|FAKİR|FAKIR/i,'Alışveriş'],
   [/MİGROS|MIGROS|\bBIM\b|\bBİM\b|A101|ŞOK|\bSOK\b|CARREFOUR|MARKET|MANAV|KASAP|FIRIN/i,'Market'],
-  [/SHELL|OPET|\bBP\b|PETROL|TOTAL|AKARYAKIT|TAKSİ|TAKSI|UBER|İETT|IETT|OTOBÜS|METRO|HGS|OGS|MARTI|MARTI/i,'Ulaşım'],
+  [/SHELL|OPET|\bBP\b|PETROL|TOTAL|AKARYAKIT|TAKSİ|TAKSI|UBER(?! ?EATS)|İETT|IETT|OTOBÜS|METRO|HGS|OGS|MARTI|MARTI/i,'Ulaşım'],
   [/ELEKTRİK|ELEKTRIK|DOĞALGAZ|DOGALGAZ|\bSU\b|TURKCELL|VODAFONE|TÜRK TELEKOM|TURK TELEKOM|İNTERNET|INTERNET|FATURA|SUPERONLINE/i,'Faturalar'],
   [/RESTORAN|RESTAURANT|CAFE|KAFE|YEMEK|GETİR|GETIR|YEMEKSEPETI|TRENDYOL YEMEK|STARBUCKS|BURGER|PİDE|PIDE|LOKANTA|DÖNER|DONER/i,'Dışarıda Yemek'],
   [/NETFLIX|SPOTIFY|YOUTUBE|SİNEMA|SINEMA|STEAM|PLAYSTATION|DISNEY|EXXEN|BLUTV|GAIN/i,'Eğlence'],
@@ -625,7 +645,9 @@ function parseStatement(text){
     line=line.trim();if(!line)continue;
     const dm=DRE.exec(line);if(!dm)continue;
     const date=parseDate(dm);if(!date)continue;
-    let rest=line.replace(dm[0],' ');
+    line=line.replace(/(\d)\s{1,3}([.,]\d{2})(?!\d)/g,'$1$2');
+    let rest=line.replace(dm[0],' ').replace(/\d{6}\*+\d{2,4}-?/g,' ').replace(/(^|\s)(SATIŞ|SATIS|ÖN OTORİZASYON|ON OTORIZASYON)(-|\s)/gi,' ')
+      .replace(/(^|\s)(Alışveriş|Para Transferi|Diğer|Fatura Ödemeleri|Nakit Çekim|Gelen Havale|Giden Havale)(?=\s|$)/gi,' ');
     const toks=rest.match(/[-+(]?\d[\d.,]*\d\)?-?|[-+]?\d/g)||[];
     const money=toks.filter(t=>/[.,]\d{2}\)?-?$/.test(t));
     if(!money.length)continue;
@@ -674,10 +696,12 @@ async function pdfToText(buf){
   const out=[];
   for(let p=1;p<=pdf.numPages;p++){
     const tc=await (await pdf.getPage(p)).getTextContent();
-    const items=tc.items.filter(i=>i.str&&i.str.trim()!=='').map(i=>({x:i.transform[4],y:i.transform[5],s:i.str}));
+    const items=tc.items.filter(i=>i.str&&i.str.trim()!=='').map(i=>({x:i.transform[4],y:i.transform[5],w:i.width||0,s:i.str}));
     items.sort((a,b)=>b.y-a.y||a.x-b.x);
     let line=[],cy=null;
-    const flush=()=>{if(line.length){line.sort((a,b)=>a.x-b.x);out.push(line.map(i=>i.s).join('  '));}line=[];};
+    const flush=()=>{if(line.length){line.sort((a,b)=>a.x-b.x);let o=line[0].s;
+      for(let k=1;k<line.length;k++){const pv=line[k-1],c=line[k];o+=((c.x-(pv.x+pv.w))<1.5||/^[,.]\d/.test(c.s)?'':'  ')+c.s;}   /* "+200" ve ",00 TL" ayri parca gelirse birlestir */
+      out.push(o);}line=[];};
     for(const it of items){if(cy===null||Math.abs(it.y-cy)>3){flush();cy=it.y;}line.push(it);}
     flush();
   }
@@ -716,6 +740,14 @@ W.exParse=function(){
     const amt=Math.abs(v),dup=exist.has(r.date+'|'+r2(amt)+'|'+r.desc.toLowerCase());
     return {date:r.date,desc:r.desc,amt,type,cat:guessCat(r.desc,type),skip,dup,on:!skip&&!dup};
   });
+  /* banka ekstresi akilli ayarlari: kendi hesabina transfer, ayni gun iptal/iade cifti, ekstredeki bakiye */
+  const tr=x=>String(x||'').toLocaleLowerCase('tr').replace(/\s+/g,' ').trim();
+  const nm=/Ad Soyad\s*\/\s*Unvan\s*:\s*(.+?)\s{2,}/.exec(txt),me=nm?tr(nm[1]):'';
+  if(me&&me.length>4)EX.rows.forEach(r=>{if(!r.skip&&tr(r.desc).includes(me)){r.self=true;r.on=false;r.note='kendi hesabına transfer olabilir (kapalı)';}});
+  EX.rows.forEach((r,i)=>{if(r.skip||r.self||r.pair)return;
+    const j=EX.rows.findIndex((q,k)=>k!==i&&!q.pair&&!q.skip&&!q.self&&q.date===r.date&&q.desc===r.desc&&q.type!==r.type&&Math.abs(q.amt-r.amt)<0.005);
+    if(j>=0){r.pair=EX.rows[j].pair=true;r.on=EX.rows[j].on=false;r.note=EX.rows[j].note='aynı gün iptal/iade çifti (kapalı)';}});
+  const bm=/(?:^|\s)Bakiye\s*:\s*([\d.,]+)/.exec(txt);EX.bal=bm?parseAmt(bm[1]).v:null;
   drawExPreview();
 };
 function drawExPreview(){
@@ -723,11 +755,11 @@ function drawExPreview(){
   const rows=EX.rows.map((r,i)=>`<div class="flex items-center gap-2 p-2 rounded-lg ${r.on?'bg-slate-50 dark:bg-[#1E293B]/60':'opacity-60'}">
     <input type="checkbox" ${r.on?'checked':''} onchange="exTog(${i},this.checked)" class="w-4 h-4 accent-emerald-500 shrink-0">
     <div class="min-w-0 flex-1"><p class="text-xs font-semibold text-slate-900 dark:text-white truncate">${E(r.desc)}</p>
-      <p class="text-[10px] text-slate-500">${r.date}${r.dup?' · zaten kayıtlı':''}${r.skip?' · ödeme/iade (atlanır)':''}</p>
+      <p class="text-[10px] text-slate-500">${r.date}${r.dup?' · zaten kayıtlı':''}${r.skip?' · ödeme/iade (atlanır)':''}${r.note?' · '+r.note:''}</p>
       ${r.skip?'':`<select onchange="exCat(${i},this.value)" class="mt-1 text-[11px] px-1.5 py-1 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">${catOptions(r.cat,r.type)}</select>`}</div>
     <span class="money-val text-xs font-bold shrink-0 ${r.type==='gelir'?'text-emerald-600 dark:text-emerald-400':'text-slate-900 dark:text-white'}">${r.type==='gelir'?'+':'-'}${tl2(r.amt)}</span></div>`).join('');
   $('ekstre-modal-in').innerHTML=MH('Önizleme','ekstre-modal')+`<div class="space-y-3">
-    <p class="text-xs text-slate-500 dark:text-slate-400"><b>${E(a?a.name:'')}</b> için ${EX.rows.length} satır bulundu. Eklemek istediklerini işaretli bırak, kategorileri düzelt.</p>
+    <p class="text-xs text-slate-500 dark:text-slate-400"><b>${E(a?a.name:'')}</b> için ${EX.rows.length} satır bulundu. Eklemek istediklerini işaretli bırak, kategorileri düzelt.${(EX.bal!=null&&a&&a.type!=='kart')?` <br>Ekstredeki bakiye: <b>${tl2(EX.bal)}</b> · Kasadaki şimdiki: <b>${tl2(balOf(a))}</b>`:''}</p>
     <div class="space-y-1.5 max-h-[50vh] overflow-y-auto pr-1">${rows}</div>
     <div class="flex gap-2"><button type="button" onclick="drawEkstreBack()" class="${BTN2}">Geri</button><button type="button" onclick="exImport()" class="${BTN1} flex-1">Seçilenleri ekle (${n})</button></div></div>`;
   lucide.createIcons();

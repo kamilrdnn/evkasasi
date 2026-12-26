@@ -783,7 +783,7 @@
 
     function renderSummaryAndInsights() {
       const ym = new Date().toISOString().slice(0, 7);
-      const mTx = state.transactions.filter(t => (t.date || '').slice(0, 7) === ym);
+      const mTx = state.transactions.filter(t => txMonth(t) === ym);
       const income = mTx.filter(t => t.type === 'gelir').reduce((s, t) => s + t.amount, 0);
       const expense = mTx.filter(t => t.type === 'gider').reduce((s, t) => s + t.amount, 0);
       const balance = income - expense;
@@ -1454,6 +1454,7 @@
       setTimeout(() => { if (btn.isConnected) renderAll(); }, 3000);
     }
 
+    function txMonth(t) { return t.countMonth || (t.date || '').slice(0, 7); }  // hangi aya sayılır (varsayılan: tarihteki ay)
     function monthKey(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
     function pad2(n) { return String(n).padStart(2, '0'); }
 
