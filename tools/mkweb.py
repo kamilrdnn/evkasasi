@@ -16,3 +16,4 @@ s=s.replace("</body>",tail)
 open(os.path.join(out,"index.html"),"w",encoding="utf-8").write(s)
 for f in os.listdir("web"): shutil.copy(os.path.join("web",f),out)
 print("ok",os.listdir(out))
+# pages etkin
