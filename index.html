@@ -736,8 +736,8 @@ const EM={"kira-konut":"🏠",elektrik:"⚡",su:"💧",dogalgaz:"🔥",internet:
 const AEM={CASH:"💵",BANK:"🏦",CREDIT_CARD:"💳",SAVINGS:"🐷"},PAL=["#0f766e","#f59e0b","#6366f1","#ec4899","#0ea5e9"];
 const em=id=>EM[id]||"🏷️";
 const CUR={TRY:{s:"₺",n:"Türk Lirası"},USD:{s:"$",n:"Dolar",e:"💵"},EUR:{s:"€",n:"Euro",e:"💶"},GBP:{s:"£",n:"Sterlin",e:"💷"},
- GRAM:{s:"",n:"Gram altın",e:"🪙",g:1,u:" gr",l:"1 gram altın"},CEYREK:{s:"",n:"Çeyrek altın",e:"🪙",g:1,u:" adet",i:1,l:"1 çeyrek altın"},YARIM:{s:"",n:"Yarım altın",e:"🪙",g:1,u:" adet",i:1,l:"1 yarım altın"},TAM:{s:"",n:"Tam altın",e:"🪙",g:1,u:" adet",i:1,l:"1 tam altın"},CUMHURIYET:{s:"",n:"Cumhuriyet altını",e:"🪙",g:1,u:" adet",i:1,l:"1 Cumhuriyet altını"},ATA:{s:"",n:"Ata altın",e:"🪙",g:1,u:" adet",i:1,l:"1 Ata altın"},GUMUS:{s:"",n:"Gümüş (gram)",e:"🥈",g:1,u:" gr",l:"1 gram gümüş"}};
-const FXC=Object.keys(CUR).filter(c=>c!=="TRY");
+ GRAM:{s:"",n:"Gram altın (24 ayar)",e:"🪙",g:1,u:" gr",l:"1 gram 24 ayar altın"},GRAM22:{s:"",n:"Gram altın (22 ayar)",e:"🪙",g:1,u:" gr",l:"1 gram 22 ayar altın"},CEYREK:{s:"",n:"Çeyrek altın",e:"🪙",g:1,u:" adet",i:1,l:"1 çeyrek altın"},YARIM:{s:"",n:"Yarım altın",e:"🪙",g:1,u:" adet",i:1,l:"1 yarım altın"},TAM:{h:1,s:"",n:"Tam altın",e:"🪙",g:1,u:" adet",i:1,l:"1 tam altın"},CUMHURIYET:{h:1,s:"",n:"Cumhuriyet altını",e:"🪙",g:1,u:" adet",i:1,l:"1 Cumhuriyet altını"},ATA:{h:1,s:"",n:"Ata altın",e:"🪙",g:1,u:" adet",i:1,l:"1 Ata altın"},GUMUS:{h:1,s:"",n:"Gümüş (gram)",e:"🥈",g:1,u:" gr",l:"1 gram gümüş"}};
+const FXC=Object.keys(CUR).filter(c=>c!=="TRY"&&!CUR[c].h);
 const curOf=a=>(a&&a.currency)||"TRY",tl=a=>curOf(a)==="TRY";
 const fmtC=(k,c)=>{if(!c||c==="TRY"||!CUR[c])return formatTRY(k);const d=CUR[c];let r=formatTRY(k).replace("₺",d.s);if(d.i)r=r.replace(/,00$/,"");return r+(d.u||"")};
 const fxm=c=>{const r=S.fx&&S.fx[c];return r&&r.m>0?r.m:null};
@@ -749,7 +749,8 @@ async function fxRefresh(force){const now=Date.now();if(fxBusy)return false;if(!
  fxBusy=true;try{const get=async u=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),7000);try{const r=await fetch(u,{signal:c.signal,cache:"no-store"});if(!r.ok)throw new Error("http");return await r.json()}finally{clearTimeout(t)}};
   const out={};
   try{const j=await get("https://finans.truncgil.com/v4/today.json"),M={USD:"USD",EUR:"EUR",GBP:"GBP",GRAM:"GRA",CEYREK:"CEYREKALTIN",YARIM:"YARIMALTIN",TAM:"TAMALTIN",CUMHURIYET:"CUMHURIYETALTINI",ATA:"ATAALTIN",GUMUS:"GUMUS"};
-   for(const c in M){const r=j[M[c]];if(r&&Number(r.Buying)>0){out[c]={m:Math.round(Number(r.Buying)*1e6)};if(Number(r.Selling)>0)out[c].s=Math.round(Number(r.Selling)*1e6)}}}catch(e){}
+   for(const c in M){const r=j[M[c]];if(r&&Number(r.Buying)>0){out[c]={m:Math.round(Number(r.Buying)*1e6)};if(Number(r.Selling)>0)out[c].s=Math.round(Number(r.Selling)*1e6)}}
+   const hs=j.HAS&&Number(j.HAS.Buying)>0?j.HAS:null,K=0.916;if(hs){out.GRAM22={m:Math.round(Number(hs.Buying)*K*1e6)};if(Number(hs.Selling)>0)out.GRAM22.s=Math.round(Number(hs.Selling)*K*1e6)}else if(out.GRAM){const f=K/1.00502;out.GRAM22={m:Math.round(out.GRAM.m*f)};if(out.GRAM.s)out.GRAM22.s=Math.round(out.GRAM.s*f)}}catch(e){}
   if(!out.USD||!out.EUR||!out.GBP){let rt=null;try{const j=await get("https://open.er-api.com/v6/latest/USD");if(j.result!=="success")throw new Error("x");rt=j.rates}catch(e){try{const j=await get("https://api.frankfurter.dev/v1/latest?base=USD&symbols=TRY,EUR,GBP");rt=Object.assign({USD:1},j.rates)}catch(e2){}}
    if(rt&&rt.TRY>0){const tr=rt.TRY,m=x=>Math.round(x*1e6);if(!out.USD)out.USD={m:m(tr)};if(!out.EUR&&rt.EUR>0)out.EUR={m:m(tr/rt.EUR)};if(!out.GBP&&rt.GBP>0)out.GBP={m:m(tr/rt.GBP)}}}
   if(!Object.keys(out).length)return false;
