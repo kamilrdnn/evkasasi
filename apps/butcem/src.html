@@ -974,7 +974,7 @@
               <span class="money-val text-sm font-bold ${isInc ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}">
                 ${isTr ? '' : (isInc ? '+' : '-')}${formatTL(tx.amount)}
               </span>
-              ${isTr ? '' : `<button onclick="openEdit('tx',${tx.id})" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/10" title="Düzenle"><i data-lucide="pencil" class="w-4 h-4"></i></button>`}<button onclick="askDel(this,'tx',${tx.id})" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-semibold" title="Sil"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+              ${tx.receipt ? `<button onclick="rcShow(${tx.id})" class="p-1.5 rounded-lg text-sky-500 hover:bg-sky-50 dark:hover:bg-sky-500/10" title="Fişi göster"><i data-lucide="receipt" class="w-4 h-4"></i></button>` : ''}${isTr ? '' : `<button onclick="openEdit('tx',${tx.id})" class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/10" title="Düzenle"><i data-lucide="pencil" class="w-4 h-4"></i></button>`}<button onclick="askDel(this,'tx',${tx.id})" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-xs font-semibold" title="Sil"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
             </div>
           </div>
         `;
@@ -1446,7 +1446,7 @@
 
     function askDel(btn, kind, id) {
       if (btn.dataset.arm === '1') {
-        if (kind === 'tx') { state.transactions = state.transactions.filter(t => t.id !== id); showToast('İşlem silindi'); }
+        if (kind === 'tx') { state.transactions = state.transactions.filter(t => t.id !== id); if (typeof rcDel === 'function') rcDel(id); showToast('İşlem silindi'); }
         else if (kind === 'bill') { state.fixedBills = state.fixedBills.filter(b => b.id !== id); showToast('Sabit gider silindi'); }
         else if (kind === 'rec') { state.recurring = (state.recurring || []).filter(r => r.id !== id); showToast('Otomatik işlem silindi'); }
         saveState(); renderAll(); return;

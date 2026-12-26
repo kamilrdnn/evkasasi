@@ -301,6 +301,7 @@ function drawTx(mode,keep,pre){
   else if(m==='taksit')h+=`<div id="tx-accbox"></div><div><label class="${LBL}">Taksit sayısı</label><input type="number" id="tx-cnt" min="2" max="60" value="3" oninput="txPrev()" class="${INP}"><p id="tx-prev" class="text-xs text-slate-500 mt-1"></p></div>`;
   else h+=`<div id="tx-accbox"></div><div id="tot-accbox"></div>`;
   if(m!=='transfer')h+=`<div><label class="${LBL}">Kategori</label><select id="tx-category" class="${INP}">${catOptions(m==='gelir'?'Maaş / Gelir':'Market',m==='gelir'?'gelir':'gider')}</select></div>`;
+  if(m==='gider'||m==='taksit')h+=`<div id="tx-rc" class="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-3"><div class="flex items-center gap-2"><label class="flex-1 cursor-pointer text-sm font-semibold text-sky-600 dark:text-sky-400 flex items-center gap-2"><i data-lucide="camera" class="w-4 h-4"></i><span>Fiş fotoğrafı çek / seç</span><input type="file" id="tx-rcfile" accept="image/*" class="hidden" onchange="rcPick(this)"></label><span id="tx-rcx"></span></div><div id="tx-rcinfo" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Tutar, tarih ve yeri fişten okumaya çalışırım. Fotoğraf giderle birlikte saklanır.</div><img id="tx-rcimg" class="hidden mt-2 rounded-lg max-h-40 mx-auto"></div>`;
   h+=`<div><label class="${LBL}">Açıklama / not ${m==='transfer'?'(isteğe bağlı)':'(isteğe bağlı)'}</label><input type="text" id="tx-desc" placeholder="Örn: Haftalık market" value="${E(keep.desc||'')}" class="${INP}"></div>`;
   h+=`<div><label class="${LBL}">Tarih</label><input type="date" id="tx-date" value="${E(keep.date||todayStr())}" required oninput="txMonthDraw()" class="${INP}"></div>`;
   if(m==='gider'||m==='gelir')h+=`<div id="tx-mbox"></div>`;
@@ -312,6 +313,7 @@ function drawTx(mode,keep,pre){
   else if(m==='taksit')fillAcc('tx','kart',pre.acc,'','Hangi kartla?');
   else{fillAcc('tx','nakitbanka',pre.from,'','Nereden?',true);fillAcc('tot','all',pre.to,'','Nereye? (kart seçersen kart ödemesi olur)',true);}
   if(m==='gider'||m==='gelir'){txMOff=0;txMonthDraw();}
+  rcDraw();lucide.createIcons();
   txPrev();
 }
 W.txPrev=function(){
@@ -319,6 +321,7 @@ W.txPrev=function(){
   p.textContent=(t>0&&n>=2)?`Aylık ≈ ${tl2(r2(t/n))} × ${n} taksit`:'';
 };
 W.openTransactionModal=function(mode,pre){
+  RC={url:null,busy:false};
   drawTx(mode||'gider',null,pre||{});
   openModal('tx-modal');
   setTimeout(()=>{const e=$('tx-amount');if(e)e.focus();},100);
@@ -352,6 +355,7 @@ W.handleAddTransaction=function(e){
       }
     }
   }
+  if(RC.url&&(m==='gider'||m==='taksit')&&state.transactions[0]===base){base.receipt=true;rcPut(base.id,RC.url);RC={url:null,busy:false};}
   saveState();closeModal('tx-modal');renderAll();
   showToast(m==='gelir'?'Gelir eklendi':m==='transfer'?'Transfer kaydedildi':m==='taksit'?'Taksit eklendi':'Gider eklendi');
 };
@@ -608,6 +612,67 @@ W.kurSave=function(){
     });
   }
   saveState();closeModal('kur-modal');renderAll();showToast(nb+' banka, '+nc+' kart eklendi');
+};
+
+// ---------- fiş fotoğrafı: IndexedDB'de saklanır, tutar/tarih/yer internet varsa OCR ile okunur ----------
+let RC={url:null,busy:false};
+const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('butcem_fis',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
+W.rcPut=async function(id,url){try{const d=await idb();d.transaction('f','readwrite').objectStore('f').put(url,id);}catch(e){}};
+W.rcGet=function(id){return idb().then(d=>new Promise(ok=>{const q=d.transaction('f').objectStore('f').get(id);q.onsuccess=()=>ok(q.result||null);q.onerror=()=>ok(null);})).catch(()=>null);};
+W.rcDel=async function(id){try{const d=await idb();d.transaction('f','readwrite').objectStore('f').delete(id);}catch(e){}};
+function rcDraw(){const im=$('tx-rcimg'),x=$('tx-rcx');if(!im)return;
+  if(RC.url){im.src=RC.url;im.classList.remove('hidden');if(x)x.innerHTML='<button type="button" onclick="rcClear()" class="text-xs text-rose-500 font-semibold">Kaldır</button>';}
+  else{im.classList.add('hidden');if(x)x.innerHTML='';}}
+W.rcClear=function(){RC={url:null,busy:false};rcDraw();const i=$('tx-rcinfo');if(i)i.textContent='Fotoğraf kaldırıldı.';};
+function rcShrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',0.72));};
+  im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('img'));};im.src=u;});}
+const MONEY=/\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2}|\d+\.\d{2}(?!\d)/g;
+const mval=t=>{const v=parseAmt(t);return v?Math.abs(v.v):0;};
+W.parseReceipt=function(text){
+  const lines=String(text).split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  let amount=0,why='';
+  const keyRe=/(GENEL\s*TOPLAM|TOPLAM\s*TUTAR|ÖDENECEK|ODENECEK|TOPLAM|TUTAR|TOP\b|TOPLAM\s*:)/i,bad=/KDV|KDU|VERGİ|VERGI|İNDİRİM|INDIRIM|PARA\s*ÜST|NAKİT|NAKIT|KREDİ|KREDI/i;
+  for(const l of lines){if(keyRe.test(l)&&!/KDV|KDU|TOPKDV|VERGİ|VERGI/i.test(l)){const m=l.replace(/\s+(?=[.,]\d{2}\b)/g,'').match(MONEY);if(m){const v=mval(m[m.length-1]);if(v>amount){amount=v;why='toplam';}}}}
+  if(!amount){const all=[];lines.filter(l=>!bad.test(l)).forEach(l=>(l.match(MONEY)||[]).forEach(t=>all.push(mval(t))));if(all.length){amount=Math.max(...all);why='en büyük tutar';}}
+  let date='';const dm=/(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4}|\d{2})\b/.exec(text);
+  if(dm){let d=+dm[1],mo=+dm[2],y=+dm[3];if(y<100)y+=2000;if(mo>=1&&mo<=12&&d>=1&&d<=31&&y>=2000)date=y+'-'+pad(mo)+'-'+pad(d);}
+  let shop='';for(const l of lines.slice(0,8)){const t=l.replace(/[^A-Za-zÇĞİÖŞÜçğıöşü0-9 .&'-]/g,' ').replace(/\s+/g,' ').trim();
+    if(/[A-Za-zÇĞİÖŞÜçğıöşü]{3,}/.test(t)&&!/FİŞ|FIS|TARİH|TARIH|SAAT|VERGİ|VERGI|NO\b|KASA|EKÜ|EKU|^\d/i.test(t)&&t.length>=3){shop=t.replace(/(\s+\S{1,2})+$/,m=>m.trim().length<=2?'':m).slice(0,40).trim();break;}}
+  return {amount,date,shop,why};
+};
+let tessP=null;
+function loadTess(){
+  if(window.Tesseract)return Promise.resolve();
+  return tessP||(tessP=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=()=>{tessP=null;no(new Error('net'));};document.head.appendChild(s);}));}
+W.rcOcr=async function(url,onProg){
+  await loadTess();
+  const w=await Tesseract.createWorker('tur',1,{langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/tur/4.0.0_best_int',logger:m=>{if(onProg&&m.status)onProg(m);}});
+  try{const r=await w.recognize(url);return r.data.text||'';}finally{try{await w.terminate();}catch(e){}}
+};
+W.rcPick=async function(inp){
+  const f=inp.files&&inp.files[0];if(!f)return;const info=$('tx-rcinfo');
+  try{RC.url=await rcShrink(f);}catch(e){if(info)info.textContent='Fotoğraf açılamadı.';return;}
+  rcDraw();inp.value='';RC.busy=true;
+  if(info)info.textContent='Fiş okunuyor… (ilk seferde dil dosyası iner, internet gerekir)';
+  try{
+    const txt=await rcOcr(RC.url,m=>{if(info&&m.status==='recognizing text')info.textContent='Fiş okunuyor… %'+Math.round((m.progress||0)*100);});
+    const r=parseReceipt(txt),got=[];
+    const am=$('tx-amount');if(am&&r.amount&&!(num(am.value)>0)){am.value=r.amount;got.push(tl2(r.amount));txPrev();}
+    const dt=$('tx-date');if(dt&&r.date&&r.date<=todayStr()){dt.value=r.date;got.push(r.date);txMonthDraw&&txMonthDraw();}
+    const ds=$('tx-desc');if(ds&&r.shop&&!ds.value){ds.value=r.shop;got.push(r.shop);
+      const cat=guessCat(r.shop,'gider'),cs=$('tx-category');if(cs&&cat!=='Diğer'&&[...cs.options].some(o=>o.value===cat))cs.value=cat;}
+    if(info)info.innerHTML=got.length?'Fişten okunan: <b>'+E(got.join(' · '))+'</b>. Doğru mu, kontrol et.':'Fişten bilgi çıkaramadım, tutarı elle gir. Fotoğraf yine de kaydedilecek.';
+  }catch(e){
+    if(info)info.textContent=(e&&e.message==='net')?'İnternet yok, fiş okunamadı. Tutarı elle gir; fotoğraf yine de kaydedilecek.':'Fiş okunamadı. Tutarı elle gir; fotoğraf yine de kaydedilecek.';
+  }
+  RC.busy=false;
+};
+W.rcShow=async function(id){
+  mkModal('rc-modal',true);const url=await rcGet(id);
+  $('rc-modal-in').innerHTML=MH('Fiş','rc-modal')+(url?`<img src="${url}" class="w-full rounded-xl">`:'<p class="text-sm text-slate-500">Bu fişin fotoğrafı bu cihazda bulunamadı.</p>');
+  lucide.createIcons();openModal('rc-modal');
 };
 
 // ---------- ekstre yükleme ----------
