@@ -15,6 +15,10 @@ nav button{flex:1;border:0;background:none;color:var(--mut);padding:6px 2px;font
 nav button .ni{font-size:19px;transition:transform .25s}
 nav button.on{background:rgba(20,184,166,.15);color:var(--pri);font-weight:700}nav button.on .ni{transform:translateY(-1px) scale(1.15)}
 @keyframes pop{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.pop{position:fixed;inset:0;z-index:999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(10,20,18,.5);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:fade .2s both}
+.pb{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:24px;padding:22px 20px 16px;max-width:340px;width:100%;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35);animation:pop .3s cubic-bezier(.2,.8,.2,1) both}
+.pb .pi{font-size:38px;line-height:1.2}.pb .pt{font-weight:800;font-size:17px;margin:4px 0 6px}.pb .pm{color:var(--mut);font-size:14.5px;white-space:pre-line;margin-bottom:14px;word-break:break-word}
 .c,.hero,.al,.scroll{animation:pop .45s cubic-bezier(.2,.8,.2,1) both}
 main>*:nth-child(2){animation-delay:.04s}main>*:nth-child(3){animation-delay:.08s}main>*:nth-child(4){animation-delay:.12s}main>*:nth-child(5){animation-delay:.16s}main>*:nth-child(n+6){animation-delay:.2s}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -879,7 +883,9 @@ function kurulum(){
  Q.banks.forEach((b,i)=>{h+=card("🏦 "+E(b.n)+(have.has(b.n.toLowerCase())?" · zaten ekli, atlanacak":""),`<label>Hesapta şu an ne kadar var? (yoksa boş bırak)</label><input id="qb${i}" inputmode="decimal" placeholder="0,00" value="${E(b.bal)}">`+b.cards.map((c,j)=>{const k=i+"_"+j;return `<div style="border-top:1px dashed var(--line);margin-top:8px;padding-top:8px"><div class="r"><b>💳 Kart ${j+1}</b><button class="g" onclick="A.qdel(${i},${j})">Kaldır</button></div><label>Kart adı (isteğe bağlı, ör. Bonus)</label><input id="qn${k}" value="${E(c.nm)}"><div class="row2"><div><label>Şu anki borç</label><input id="qd${k}" inputmode="decimal" placeholder="0,00" value="${E(c.debt)}"></div><div><label>Limit</label><input id="ql${k}" inputmode="decimal" placeholder="0,00" value="${E(c.lim)}"></div></div><div class="row2"><div><label>Hesap kesim günü</label><input id="qk${k}" inputmode="numeric" placeholder="Ör. 15" value="${E(c.cut)}"></div><div><label>Son ödeme günü</label><input id="qu${k}" inputmode="numeric" placeholder="Ör. 25" value="${E(c.due)}"></div></div></div>`}).join("")+`<button class="g" style="width:100%;margin-top:8px" onclick="A.qcard(${i})">💳 Bu bankaya kredi kartı ekle</button>`)});
  h+=`<button class="b" onclick="A.qsave()">✅ Hepsini kaydet</button></div>`;
  return h}
-function render(){const V={ozet,ekle,liste,hesap,diger,kurulum};$("main").innerHTML=(msg?`<div class="al ${msgT}">${E(msg)}</div>`:"")+V[view]();if(view==="ekle"&&sub==="transfer")A.fxs();if(view==="ekle"&&sub!=="transfer")A.vc();
+function snapForm(){const m=$("main");if(!m||!m.querySelectorAll)return null;const o={};m.querySelectorAll("input[id],select[id],textarea[id]").forEach(e=>{o[e.id]=e.value});return o}
+function restoreForm(o){for(const k in o){const e=$(k);if(e&&o[k]!==""&&o[k]!==undefined)e.value=o[k]}}
+function render(){const V={ozet,ekle,liste,hesap,diger,kurulum},bad=!!msg&&msgT==="bad",snap=bad?snapForm():null;$("main").innerHTML=(msg&&!bad?`<div class="al ${msgT}">${E(msg)}</div>`:"")+V[view]()+(bad?`<div class="pop" id="pop" onclick="if(event.target===this)A.cls()"><div class="pb" role="alertdialog"><div class="pi">⚠️</div><div class="pt">Bir sorun var</div><div class="pm">${E(msg)}</div><button class="b" onclick="A.cls()">Kapat</button></div></div>`:"");if(view==="ekle"&&sub==="transfer")A.fxs();if(view==="ekle"&&sub!=="transfer")A.vc();if(snap)restoreForm(snap);
  $("nav").innerHTML=[["ozet","🏠","Özet"],["ekle","➕","Ekle"],["liste","🧾","İşlemler"],["hesap","👛","Hesaplar"],["diger","🔁","Otomatik"]].map(([k,i,l])=>`<button class="${(view==="kurulum"?"hesap":view)===k?"on":""}" onclick="A.go('${k}')"><span class="ni">${i}</span>${l}</button>`).join("")}
 const A={S:()=>S,
  go(k){view=k;msg="";armed="";redit="";render();$("main").scrollTop=0},
@@ -933,6 +939,7 @@ const A={S:()=>S,
  async ntest(){const L=LN();if(!L){fail(new Error("Bildirimler yalnızca telefon uygulamasında çalışır."));render();return}
   try{let p=(await L.checkPermissions()).display;if(p!=="granted")p=(await L.requestPermissions()).display;nperm=p;if(p!=="granted")throw new Error("Bildirim izni verilmemiş. Telefonda Ayarlar > Uygulamalar > Ev Kasası > Bildirimler'den aç.");await nchan(L);
    const b="Yarın Telefon faturası ödemesi gerçekleşecek: ₺400,00. (Bu bir deneme bildirimidir.)";await L.schedule({notifications:[Object.assign({id:999,title:"Yarın ödeme var 📅",body:b,largeBody:b,schedule:{at:new Date(Date.now()+5000),allowWhileIdle:true}},nbase)]});ok("5 saniye sonra deneme bildirimi gelecek.")}catch(e){fail(e)}render()},
+ cls(){msg="";const p=$("pop");if(p&&p.remove)p.remove()},
  async upd(){const P=AI();if(!NAT()||!P||!upd){fail(new Error("Güncelleme yalnızca telefon uygulamasında çalışır."));render();return}
   updBusy="İndiriliyor… %0";render();let hl=null;try{hl=await P.addListener("ilerleme",e=>{updBusy="İndiriliyor… %"+e.yuzde;if(view==="ozet"||view==="diger")render()})}catch(e){}
   try{await P.guncelle({url:upd.url});updBusy="";ok("İndirildi. Açılan ekranda Güncelle'ye dokun.")}catch(e){updBusy="";const m=String((e&&e.message)||e);fail(new Error(m==="izin"?"Açılan ekranda Ev Kasası için “Bu kaynaktan izin ver”i aç, sonra geri dönüp tekrar Güncelle'ye bas.":m))}
