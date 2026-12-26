@@ -66,13 +66,15 @@ function daysTo(day){
   if(t>=d)return t-d;
   return new Date(y,m+1,0).getDate()-d+Math.min(day,new Date(y,m+2,0).getDate());
 }
+function periodPaid(a){const lc=lastClose(a),ym=todayStr().slice(0,7);
+  return state.transactions.filter(t=>t.type==='transfer'&&t.toId===a.id&&(lc?t.date>lc:(t.date||'').slice(0,7)===ym)).reduce((s,t)=>s+t.amount,0);}
 function periodSpend(a,via){
   const lc=lastClose(a), ym=todayStr().slice(0,7);
   return state.transactions.filter(t=>t.type==='gider'&&t.accountId===a.id&&(via===undefined||(t.viaCard||'')===via)
     &&(lc?t.date>lc:(t.date||'').slice(0,7)===ym)).reduce((s,t)=>s+(t.installments>1?t.amount:t.amount),0);
 }
 W.acctLabel=function(t){
-  if(t.type==='transfer'){const f=accOf(t.fromId),o=accOf(t.toId);return (f?f.name:'?')+' → '+(o?o.name:'?');}
+  if(t.type==='transfer'){const f=accOf(t.fromId),o=accOf(t.toId);return (f?f.name:'Dış kaynak')+' → '+(o?o.name:'?');}
   const a=accOf(t.accountId);if(!a)return '';
   return a.name+(t.viaCard?' ('+t.viaCard+')':'');
 };
@@ -175,7 +177,7 @@ function renderKasa(){
       </div>
       <div class="w-full h-1.5 rounded-full bg-white/20 overflow-hidden relative"><div class="h-full ${used>=90?'bg-rose-400':'bg-emerald-400'} rounded-full" style="width:${used}%"></div></div>
       <div class="flex justify-between text-[10px] text-white/70 mt-1.5 relative"><span>Limit kullanımı: ${lim>0?'%'+used:'limit girilmedi'}</span><span class="money-val">Limit: ${lim>0?tl2(lim):'—'}</span></div>
-      <div class="flex justify-between text-[11px] text-white/80 mt-2 relative"><span>Dönem harcaması: <b class="money-val">${tl2(periodSpend(a))}</b></span>${dd!=null?`<span>Son ödemeye ${dd} gün</span>`:''}</div>
+      <div class="flex justify-between text-[11px] text-white/80 mt-2 relative"><span>Dönem harcaması: <b class="money-val">${tl2(periodSpend(a))}</b> · Ödenen: <b class="money-val">${tl2(periodPaid(a))}</b></span>${dd!=null?`<span>Son ödemeye ${dd} gün</span>`:''}</div>
       <div class="mt-3 pt-1 relative">
         <p class="text-[11px] text-white/70 mb-1">Ek kartlar (limit ve ekstre ana kartla ortak, borçları ana karta eklenir)</p>
         ${ex}
@@ -185,9 +187,11 @@ function renderKasa(){
       <div class="flex flex-wrap gap-2 mt-3 relative">
         <button onclick="openTransactionModal('transfer',{from:'${a.bankId||''}',to:'${a.id}'})" class="flex-1 min-w-[120px] py-2 rounded-xl bg-white text-slate-900 text-xs font-semibold">Kart ödemesi yap${bn?' ('+E(bn)+')':''}</button>
         <button onclick="openEkstre('${a.id}')" class="px-3 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-xs font-semibold">Ekstre yükle</button>
+        <button onclick="openSync('${a.id}')" class="px-3 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-xs font-semibold">Bankayla eşitle</button>
         <button onclick="openAcc('${a.id}')" class="px-3 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-xs font-semibold">Düzenle</button>
         <button onclick="askDel(this,'acc','${a.id}')" class="px-3 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-xs font-semibold">Sil</button>
-      </div></div>`;
+      </div>
+      <p class="text-[10px] text-white/60 mt-2 relative">«Kart ödemesi yap» ile girilen ödeme toplam borcu kendiliğinden düşürür; «Dönem harcaması» sadece harcamaları sayar.</p></div>`;
   };
   const head=(title,btns)=>`<div class="flex items-center justify-between mb-2 gap-2 flex-wrap"><h4 class="text-sm font-bold text-slate-800 dark:text-slate-200">${title}</h4><div class="flex gap-2">${btns}</div></div>`;
   const B=(on,t)=>`<button onclick="${on}" class="${SMALLBTN}"><i data-lucide="plus" class="w-3.5 h-3.5"></i> ${t}</button>`;
@@ -221,6 +225,27 @@ W.goRec=function(){switchTab('taksit');setTimeout(()=>{const c=$('rec-card');if(
 
 // kasa ekle/düzenle (edit-modal içinde)
 const BTNS=`<div class="flex gap-2 pt-2"><button type="button" onclick="closeModal('edit-modal')" class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1E293B] text-sm font-medium text-slate-700 dark:text-slate-300">İptal</button><button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-semibold">Kaydet</button></div>`;
+W.openDelAcc=function(id){
+  const a=accOf(id);if(!a)return;editCtx={kind:'delacc',id};
+  const L=state.transactions.filter(t=>t.accountId===id||t.fromId===id||t.toId===id).sort((x,y)=>String(y.date).localeCompare(String(x.date)));
+  const kinds={gider:0,gelir:0,transfer:0};L.forEach(t=>kinds[t.type]=(kinds[t.type]||0)+1);
+  const row=t=>`<div class="flex justify-between gap-2 text-xs py-1 border-b border-slate-100 dark:border-slate-800"><span class="truncate"><span class="text-slate-400">${E(t.date)}</span> ${E(t.type==='transfer'?(t.description||'Transfer'):(t.description||t.category))}</span><b class="money-val shrink-0">${t.type==='gelir'?'+':t.type==='gider'?'-':''}${tl2(t.amount)}</b></div>`;
+  $('edit-title').textContent='Kasayı sil: '+a.name;
+  $('edit-form').innerHTML=`<p class="text-sm text-slate-700 dark:text-slate-300">Bu kasada <b>${L.length} işlem</b> kayıtlı (${kinds.gider} gider, ${kinds.gelir} gelir, ${kinds.transfer} transfer). Kasayı silersen bu işlemlerin hepsi de silinir.</p>
+    <div class="max-h-48 overflow-y-auto rounded-xl bg-slate-50 dark:bg-[#1E293B]/60 p-2">${L.slice(0,40).map(row).join('')}${L.length>40?`<p class="text-[11px] text-slate-400 pt-1">… ve ${L.length-40} işlem daha</p>`:''}</div>
+    ${kinds.transfer?`<p class="text-[11px] text-amber-600 dark:text-amber-400">Transferler silinince karşı kasanın bakiyesi/borcu da eski haline döner.</p>`:''}
+    <div class="flex gap-2 pt-2"><button type="button" onclick="closeModal('edit-modal')" class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-[#1E293B] text-sm font-medium text-slate-700 dark:text-slate-300">Vazgeç</button><button type="submit" class="flex-1 py-2.5 rounded-xl bg-rose-500 text-white text-sm font-semibold">İşlemleriyle sil</button></div>`;
+  openModal('edit-modal');
+};
+W.openSync=function(id){
+  const a=accOf(id);if(!a)return;editCtx={kind:'sync',id};
+  const d=debtOf(a),lim=+a.limit||0;
+  $('edit-title').textContent='Bankayla eşitle: '+a.name;
+  $('edit-form').innerHTML=`<p class="text-xs text-slate-500 dark:text-slate-400">Uygulamada şu an: toplam borç <b>${tl2(d)}</b>${lim>0?`, kalan limit <b>${tl2(lim-d)}</b>`:''}. Bankanın uygulamasında gördüğün rakamlardan birini yaz, aradaki farkı «mevcut borç»a ekleyip eşitlerim.</p>`
+    +(lim>0?fld('Bankadaki kalan (kullanılabilir) limit (₺)','sy-lim','number','','step="any" placeholder="Örn: 997"'):'')
+    +fld('veya bankadaki toplam borç (₺)','sy-debt','number','','step="any" placeholder="Örn: 4003,64"')+BTNS;
+  openModal('edit-modal');
+};
 W.openAcc=function(id,type,bankId){
   const a=id?accOf(id):null;type=a?a.type:type;
   editCtx={kind:'acc',id:id||null,type};
@@ -420,6 +445,25 @@ W.edTypeChanged=function(){
 W.saveEdit=function(e){
   if(!editCtx)return _saveEdit(e);
   const {kind,id}=editCtx;
+  if(kind==='delacc'){
+    e.preventDefault();const a=accOf(id);if(!a)return;
+    if(state.accounts.some(x=>x.type==='kart'&&x.bankId===id)){closeModal('edit-modal');return showToast('Bu bankaya bağlı kart var. Önce kartı sil');}
+    if(state.accounts.length<=1){closeModal('edit-modal');return showToast('En az bir kasa kalmalı');}
+    const gone=state.transactions.filter(t=>t.accountId===id||t.fromId===id||t.toId===id);
+    gone.forEach(t=>{if(t.receipt&&W.rcDel)rcDel(t.id);});
+    state.transactions=state.transactions.filter(t=>!(t.accountId===id||t.fromId===id||t.toId===id));
+    state.recurring=(state.recurring||[]).map(r=>r.accountId===id?Object.assign(r,{accountId:''}):r);
+    state.accounts=state.accounts.filter(x=>x.id!==id);
+    saveState();closeModal('edit-modal');renderAll();showToast('Kasa ve '+gone.length+' işlemi silindi');return;
+  }
+  if(kind==='sync'){
+    e.preventDefault();const a=accOf(id);if(!a)return;
+    const l=$('sy-lim')?val('sy-lim'):'',dv=val('sy-debt');
+    let target=null;if(String(dv).trim()!=='')target=num(dv);else if(String(l).trim()!==''&&(+a.limit||0)>0)target=(+a.limit)-num(l);
+    if(target===null||!isFinite(target))return showToast('Bir rakam yaz');
+    const diff=r2(target-debtOf(a));a.opening=r2((+a.opening||0)+diff);
+    saveState();closeModal('edit-modal');renderAll();showToast('Eşitlendi: borç '+tl2(target)+(diff?' (fark '+(diff>0?'+':'')+tl2(diff)+')':''));return;
+  }
   if(kind==='notif'){e.preventDefault();const n=nf();n.on=$('nt-on').checked;n.before=$('nt-before').checked;n.same=$('nt-same').checked;n.hour=parseInt(val('nt-hour'),10)||9;saveState();closeModal('edit-modal');notifSync(true).then(()=>showToast(n.on?'Bildirimler güncellendi':'Bildirimler kapatıldı'));return;}
   if(kind==='acc'){
     e.preventDefault();
@@ -465,7 +509,7 @@ W.askDel=function(btn,kind,id){
   if(btn.dataset.arm==='1'){
     if(kind==='acc'){
       const used=state.transactions.some(t=>t.accountId===id||t.fromId===id||t.toId===id);
-      if(used){showToast('Bu kasada işlem var. Önce o işlemleri sil');renderAll();return;}
+      if(used){renderAll();openDelAcc(id);return;}
       if(state.accounts.some(x=>x.type==='kart'&&x.bankId===id)){showToast('Bu bankaya bağlı kart var. Önce kartı sil');renderAll();return;}
       if(state.accounts.length<=1){showToast('En az bir kasa kalmalı');renderAll();return;}
       state.accounts=state.accounts.filter(a=>a.id!==id);showToast('Kasa silindi');
@@ -806,10 +850,12 @@ W.exParse=function(){
   const exist=new Set(state.transactions.filter(t=>t.accountId===a.id).map(t=>t.date+'|'+r2(t.amount)+'|'+(t.description||'').toLowerCase()));
   EX.rows=rows.map(r=>{
     let v=flip?-r.v:r.v,type,skip=false;
-    if(a.type==='kart'){if(v>0)type='gider';else{type='gider';skip=true;}}   // kartta pozitif = harcama; negatif = ödeme/iade
+    if(a.type==='kart'){if(v>0)type='gider';else type='iade';}   // kartta pozitif = harcama; negatif = iade (borcu düşürür) / ödeme
     else type=v<0?'gider':'gelir';
     const amt=Math.abs(v),dup=exist.has(r.date+'|'+r2(amt)+'|'+r.desc.toLowerCase());
-    return {date:r.date,desc:r.desc,amt,type,cat:guessCat(r.desc,type),skip,dup,on:!skip&&!dup};
+    const isRef=type==='iade'&&/İADE|IADE|REFUND|İPTAL|IPTAL|DÜZELTME|DUZELTME/i.test(r.desc);
+    return {date:r.date,desc:r.desc,amt,type,cat:guessCat(r.desc,type==='iade'?'gider':type),skip,dup,on:type==='iade'?(isRef&&!dup):(!skip&&!dup),
+      note:type==='iade'&&!isRef?'kart ödemesi: kendin «Kart ödemesi yap» ile girdiysen kapalı kalsın':(type==='iade'?'iade: borcu düşürür':'')};
   });
   /* banka ekstresi akilli ayarlari: kendi hesabina transfer, ayni gun iptal/iade cifti, ekstredeki bakiye */
   const tr=x=>String(x||'').toLocaleLowerCase('tr').replace(/\s+/g,' ').trim();
@@ -827,8 +873,8 @@ function drawExPreview(){
     <input type="checkbox" ${r.on?'checked':''} onchange="exTog(${i},this.checked)" class="w-4 h-4 accent-emerald-500 shrink-0">
     <div class="min-w-0 flex-1"><p class="text-xs font-semibold text-slate-900 dark:text-white truncate">${E(r.desc)}</p>
       <p class="text-[10px] text-slate-500">${r.date}${r.dup?' · zaten kayıtlı':''}${r.skip?' · ödeme/iade (atlanır)':''}${r.note?' · '+r.note:''}</p>
-      ${r.skip?'':`<select onchange="exCat(${i},this.value)" class="mt-1 text-[11px] px-1.5 py-1 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">${catOptions(r.cat,r.type)}</select>`}</div>
-    <span class="money-val text-xs font-bold shrink-0 ${r.type==='gelir'?'text-emerald-600 dark:text-emerald-400':'text-slate-900 dark:text-white'}">${r.type==='gelir'?'+':'-'}${tl2(r.amt)}</span></div>`).join('');
+      ${(r.skip||r.type==='iade')?'':`<select onchange="exCat(${i},this.value)" class="mt-1 text-[11px] px-1.5 py-1 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">${catOptions(r.cat,r.type)}</select>`}</div>
+    <span class="money-val text-xs font-bold shrink-0 ${(r.type==='gelir'||r.type==='iade')?'text-emerald-600 dark:text-emerald-400':'text-slate-900 dark:text-white'}">${(r.type==='gelir'||r.type==='iade')?'+':'-'}${tl2(r.amt)}</span></div>`).join('');
   $('ekstre-modal-in').innerHTML=MH('Önizleme','ekstre-modal')+`<div class="space-y-3">
     <p class="text-xs text-slate-500 dark:text-slate-400"><b>${E(a?a.name:'')}</b> için ${EX.rows.length} satır bulundu. Eklemek istediklerini işaretli bırak, kategorileri düzelt.${(EX.bal!=null&&a&&a.type!=='kart')?` <br>Ekstredeki bakiye: <b>${tl2(EX.bal)}</b> · Kasadaki şimdiki: <b>${tl2(balOf(a))}</b>`:''}</p>
     <div class="space-y-1.5 max-h-[50vh] overflow-y-auto pr-1">${rows}</div>
@@ -841,7 +887,10 @@ W.exCat=function(i,c){EX.rows[i].cat=c;};
 W.exImport=function(){
   const a=accOf(EX.acc);if(!a)return;const sel=EX.rows.filter(r=>r.on);
   if(!sel.length)return showToast('Eklenecek satır seçilmedi');
-  for(const r of sel)state.transactions.unshift({id:nid(),type:r.type,amount:r2(r.amt),description:r.desc,category:r.cat,date:r.date,tag:'Ben',installments:1,currentInstallment:1,accountId:a.id,viaCard:'',imported:true});
+  for(const r of sel){
+    if(r.type==='iade')state.transactions.unshift({id:nid(),type:'transfer',amount:r2(r.amt),description:'Kart iadesi/ödemesi: '+r.desc,category:'Transfer',date:r.date,tag:'Ben',installments:1,currentInstallment:1,fromId:'',toId:a.id,imported:true});
+    else state.transactions.unshift({id:nid(),type:r.type,amount:r2(r.amt),description:r.desc,category:r.cat,date:r.date,tag:'Ben',installments:1,currentInstallment:1,accountId:a.id,viaCard:'',imported:true});
+  }
   saveState();closeModal('ekstre-modal');renderAll();showToast(sel.length+' işlem eklendi');
 };
 
