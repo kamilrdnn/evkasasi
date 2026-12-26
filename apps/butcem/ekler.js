@@ -171,8 +171,7 @@ W.lockAskCur=function(){
 };
 
 // ---------- Güvenlik ve yedek ekranı ----------
-async function secOpen(){
-  const smsHtml=await smsSection();
+function secOpen(){
   const lk=lockOn(),bkd=state.bk||{},days=bkd.last?Math.floor((Date.now()-bkd.last)/86400000):null;
   const hasBio=!!CAP().Biyometri;
   const old=bkd.last&&days>=7||!bkd.last&&state.transactions.length>0;
@@ -190,7 +189,6 @@ async function secOpen(){
      ${lk?`<label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300 ${hasBio?'':'opacity-50'}"><input type="checkbox" ${state.lock.bio?'checked':''} ${hasBio?'':'disabled'} onchange="lockBioToggle(this.checked)" class="w-4 h-4 accent-emerald-500"> Parmak izi / yüz ile aç${hasBio?'':' (bu sürümde yok)'}</label>
      <div class="grid grid-cols-2 gap-2"><button type="button" onclick="lockSetup()" class="${BTN2}">PIN değiştir</button><button type="button" onclick="lockAskCur()" class="${BTN2}">Kilidi kapat</button></div>`
      :`<button type="button" onclick="lockSetup()" class="${BTN1}">PIN belirle</button>`}</div>
-   ${smsHtml}
   </div>`);
 }
 W.secOpen=secOpen;W.noLock=noLock;
@@ -363,8 +361,7 @@ renderStrip=function(){
   let ek=$('ek-strip');if(!ek){ek=document.createElement('div');ek.id='ek-strip';ek.className='space-y-3';st.parentNode.insertBefore(ek,st.nextSibling);}
   const al=alertList(),N=debtNet(),UP=upcoming(7).length,bk=state.bk||{},bkOld=state.transactions.length>0&&(!bk.last||Date.now()-bk.last>7*86400000);
   const b=(ic,t,fn,sub)=>`<button type="button" onclick="${fn}" class="text-left p-3 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center gap-2.5"><span class="p-2 rounded-xl bg-emerald-500/10 text-emerald-500 shrink-0"><i data-lucide="${ic}" class="w-4 h-4"></i></span><span class="min-w-0"><span class="block text-sm font-semibold text-slate-900 dark:text-white truncate">${t}</span><span class="block text-[11px] text-slate-500 truncate">${sub}</span></span></button>`;
-  const sp=(state.smsPend||[]).length;
-  ek.innerHTML=(sp?`<button type="button" onclick="smsOpen()" class="w-full text-left rounded-2xl p-3.5 bg-sky-50 dark:bg-sky-500/10 border border-sky-200/70 dark:border-sky-500/30 text-sm font-semibold text-sky-800 dark:text-sky-300">📩 Bankadan ${sp} işlem onayını bekliyor. Dokun, kontrol et.</button>`:'')+(al.length?`<div class="rounded-2xl p-3.5 bg-rose-50 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/30 space-y-1.5">${al.map(x=>`<p class="text-xs ${x.lvl>1?'text-rose-700 dark:text-rose-300 font-bold':'text-amber-800 dark:text-amber-300 font-semibold'}">${x.lvl>1?'🔴':'🟠'} ${E(x.title)} <span class="font-normal opacity-80">· ${E(x.body)}</span></p>`).join('')}</div>`:'')
+  ek.innerHTML=(al.length?`<div class="rounded-2xl p-3.5 bg-rose-50 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/30 space-y-1.5">${al.map(x=>`<p class="text-xs ${x.lvl>1?'text-rose-700 dark:text-rose-300 font-bold':'text-amber-800 dark:text-amber-300 font-semibold'}">${x.lvl>1?'🔴':'🟠'} ${E(x.title)} <span class="font-normal opacity-80">· ${E(x.body)}</span></p>`).join('')}</div>`:'')
     +(bkOld?`<button type="button" onclick="secOpen()" class="w-full text-left rounded-2xl p-3 bg-amber-50 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/30 text-xs font-semibold text-amber-800 dark:text-amber-300">💾 ${bk.last?'Son yedeğin '+Math.floor((Date.now()-bk.last)/86400000)+' gün önce.':'Henüz yedek almadın.'} Dokun, yedeği al.</button>`:'')
     +`<div class="grid grid-cols-2 md:grid-cols-4 gap-3">${b('bar-chart-3','Raporlar',"repOpen()",'Grafik, Excel')}${b('calendar-clock','Yaklaşan',"upOpen()",UP?UP+' kayıt 7 gün içinde':'ödemeler · 30 gün')}${b('handshake','Borç / Alacak',"dbOpen()",N.borc||N.alacak?'Ver. '+tl2(N.borc)+' · Al. '+tl2(N.alacak):'Kim, ne kadar')}${b('shield-check','Güvenlik, yedek',"secOpen()",lockOn()?'Kilit açık':'PIN, geri yükle')}</div>`;
   if(W.lucide)lucide.createIcons();
@@ -423,88 +420,9 @@ W.edRcPick=async function(inp,id){
 };
 
 
-// ---------- banka SMS'inden otomatik gider (yalnızca Android uygulaması; SMS cihazdan çıkmaz, onayına düşer) ----------
-const SMSP=()=>CAP().Sms||null;
-const hash32=str=>{let h=5381;for(let i=0;i<str.length;i++)h=((h<<5)+h+str.charCodeAt(i))|0;return String(h>>>0);};
-W.parseSms=function(body,sender){
-  const t=String(body||'');
-  if(/şifre|sifre|doğrulama|dogrulama|onay kodu|\bOTP\b|3D ?Secure|tek kullanımlık/i.test(t))return null;
-  const m=/(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})\s*(?:TL|₺|TRY)/i.exec(t)||/(?:TL|₺)\s*(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})/i.exec(t);
-  if(!m)return null;
-  const amount=parseFloat(m[1].replace(/\./g,'').replace(',','.'));if(!(amount>0))return null;
-  const inc=/gelen|yatırıl|yatiril|hesabınıza|hesabiniza|alacak kaydedil|maaş|maas|iade|iadesi|para girişi|EFT.*geldi|havale.*geldi/i.test(t);
-  const exp=/harcama|alışveriş|alisveris|ödeme|odeme|çekil|cekil|işlem|islem|satış|satis|provizyon|tahsil|komisyon/i.test(t);
-  if(!inc&&!exp)return null;
-  const type=inc&&!/harcama|alışveriş|alisveris|çekil|cekil/i.test(t)?'gelir':'gider';
-  const after=t.slice(m.index+m[0].length).replace(/^\s*(tutarında|tutarinda|tutarlı|tutarli)?\s*/i,'');
-  let desc=(/^(.{3,40}?)\s+(?:işyerinde|isyerinde|iş yerinde|üye iş yeri|uye is yeri|için|icin|tarihinde|harcama|alışveriş|alisveris|yapıl|yapil|gerçekleş|gerceklesti)/i.exec(after)||[])[1]||'';
-  desc=desc.replace(/[.,;:*]+$/,'').replace(/\s+/g,' ').trim();
-  if(!desc||/^(kartınız|kartiniz|hesabınız|hesabiniz|ile|bir)\b/i.test(desc))desc=(sender||'Banka')+(type==='gelir'?' gelen':' harcama');
-  return {amount,type,desc:desc.slice(0,40)};
-};
-async function smsPull(){
-  const S=SMSP();if(!S)return 0;let added=0;
-  try{
-    const r=await S.kuyruk(),L=(r&&r.liste)||[];if(!L.length)return 0;
-    state.smsPend=state.smsPend||[];const seen=state.smsSeen=state.smsSeen||{};
-    for(const x of L){
-      const h=hash32((x.g||'')+'|'+(x.m||'')+'|'+Math.floor((x.t||0)/60000));if(seen[h])continue;seen[h]=1;
-      const p=parseSms(x.m,x.g);if(!p)continue;
-      const d=new Date(x.t||Date.now());
-      state.smsPend.push({id:nid(),from:x.g||'',raw:String(x.m||'').slice(0,300),type:p.type,amount:p.amount,desc:p.desc,date:d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),accountId:state.smsAcc||''});added++;
-    }
-    const ks=Object.keys(seen);if(ks.length>400)ks.slice(0,ks.length-400).forEach(k=>delete seen[k]);
-    if(L.length)saveState();
-  }catch(e){}
-  if(added){try{renderStrip();}catch(e){}}
-  return added;
-}
-function smsOpen(){
-  const L=state.smsPend||[];
-  const opts=sel=>state.accounts.map(a=>`<option value="${E(a.id)}"${a.id===sel?' selected':''}>${E(a.name)}${a.type==='kart'?' (kart)':''}</option>`).join('');
-  ekModal('SMS ile gelen işlemler',L.length?`<div class="space-y-3"><p class="text-[11px] text-slate-500">Bankadan gelen mesajlardan çıkarıldı. Kontrol et, kasayı seç, onayla. Yanlış ya da önemsiz olanı «Yok say» ile sil.</p>
-   ${L.map(x=>`<div class="${EKC} !p-3 space-y-2" data-sid="${x.id}"><p class="text-[10px] text-slate-400 truncate">${E(x.from)} · ${E(x.date)} · “${E(x.raw.slice(0,70))}…”</p>
-     <div class="grid grid-cols-3 gap-2"><select class="${EKI} sm-type"><option value="gider"${x.type==='gider'?' selected':''}>Gider</option><option value="gelir"${x.type==='gelir'?' selected':''}>Gelir</option></select><input class="${EKI} sm-amt col-span-2" type="number" step="any" inputmode="decimal" value="${x.amount}"></div>
-     <input class="${EKI} sm-desc" value="${E(x.desc)}"><select class="${EKI} sm-acc">${opts(x.accountId)}</select>
-     <div class="grid grid-cols-2 gap-2"><button type="button" onclick="smsOk(${x.id})" class="${BTN1} !py-2.5">Onayla</button><button type="button" onclick="smsNo(${x.id})" class="${BTN2}">Yok say</button></div></div>`).join('')}
-   ${L.length>1?`<button type="button" onclick="smsAll()" class="${BTN2} w-full">Hepsini olduğu gibi onayla</button>`:''}</div>`:'<p class="text-sm text-slate-400 text-center py-4">Onay bekleyen SMS işlemi yok.</p>');
-}
-function smsApply(x,type,amount,desc,accId){
-  const a=accOf(accId)||state.accounts[0];if(!a||!(amount>0))return false;
-  if(type==='gelir'&&a.type==='kart')type='gider';
-  state.transactions.unshift({id:nid(),type,amount:r2(amount),description:desc||'SMS işlemi',category:guessCat(desc||'',type),tag:'Ben',installments:1,currentInstallment:1,date:x.date,accountId:a.id,viaCard:'',imported:true});
-  state.smsAcc=a.id;return true;
-}
-W.smsOk=function(id){
-  const card=document.querySelector('[data-sid="'+id+'"]'),x=(state.smsPend||[]).find(y=>y.id===id);if(!card||!x)return;
-  const ok=smsApply(x,card.querySelector('.sm-type').value,num(card.querySelector('.sm-amt').value),card.querySelector('.sm-desc').value.trim(),card.querySelector('.sm-acc').value);
-  if(!ok)return showToast('Tutarı kontrol et');
-  state.smsPend=state.smsPend.filter(y=>y.id!==id);saveState();renderAll();smsOpen();showToast('Eklendi');
-};
-W.smsNo=function(id){state.smsPend=(state.smsPend||[]).filter(y=>y.id!==id);saveState();renderStrip();smsOpen();};
-W.smsAll=function(){const L=(state.smsPend||[]).slice();let n=0;L.forEach(x=>{if(smsApply(x,x.type,x.amount,x.desc,x.accountId||state.smsAcc||''))n++;});state.smsPend=[];saveState();renderAll();closeModal('ek-modal');showToast(n+' işlem eklendi');};
-W.smsOpen=smsOpen;
-W.smsPerm=async function(){
-  const S=SMSP();if(!S)return showToast('Bu sürümde SMS desteği yok');
-  try{const r=await S.requestPermissions();if(r&&r.sms==='granted'){state.smsOn=true;saveState();showToast('SMS izni verildi');}else showToast('İzin verilmedi. Aşağıdaki notu oku');}catch(e){showToast('İzin istenemedi');}
-  secOpen();
-};
-W.smsOff=function(){state.smsOn=false;saveState();secOpen();};
-async function smsSection(){
-  const S=SMSP();if(!S)return '';
-  let st='';try{st=(await S.checkPermissions()).sms;}catch(e){}
-  const on=st==='granted'&&state.smsOn!==false;
-  return `<div class="${EKC} space-y-3"><p class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2"><i data-lucide="message-square" class="w-4 h-4 text-emerald-500"></i> Banka SMS'inden otomatik gider</p>
-   <p class="text-xs text-slate-500 dark:text-slate-400">${on?'Açık. Bankadan gelen harcama/gelir SMS’leri yakalanır ve onayına düşer. Mesajlar telefondan dışarı çıkmaz, yalnızca harf içeren gönderen adlarından (GARANTI gibi) ve tutarı olanlar alınır.':'Kapalı. Açarsan bankadan gelen harcama SMS’leri onay listesine düşer, tek dokunuşla gider eklersin.'}</p>
-   ${on?`<button type="button" onclick="smsOff()" class="${BTN2} w-full">Kapat</button>`:`<button type="button" onclick="smsPerm()" class="${BTN1}">SMS iznini ver ve aç</button>
-   <p class="text-[11px] text-amber-600 dark:text-amber-400">Android 13 ve üstünde izin penceresi çıkmazsa: Telefon Ayarları → Uygulamalar → Bütçem → sağ üstte ⋮ → «Kısıtlanmış ayarlara izin ver». Sonra buraya dönüp tekrar dene.</p>`}
-   <button type="button" onclick="smsOpen()" class="${BTN2} w-full">Bekleyenleri gör (${(state.smsPend||[]).length})</button></div>`;
-}
-
 // ---------- açılış ----------
 const _ss2=W.saveState;
 W.saveState=function(){const r=_ss2.apply(this,arguments);clearTimeout(alertT);alertT=setTimeout(()=>{try{nwSnap();}catch(e){}alertScan();},2500);return r;};
 if(lockOn())lockShow();
-setTimeout(()=>{try{nwSnap();}catch(e){}alertScan();bkNotif(false);smsPull();try{renderStrip();}catch(e){}},2500);
+setTimeout(()=>{try{nwSnap();}catch(e){}alertScan();bkNotif(false);try{renderStrip();}catch(e){}},2500);
 
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!lockShown||!lockOn()))smsPull();});
