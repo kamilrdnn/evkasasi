@@ -51,6 +51,16 @@ jobs:
           </vector>
           XML
 
+      - name: Guncelleme yukleyici (yerel eklenti)
+        run: |
+          D=android/app/src/main/java/com/kamil/evkasasi
+          mkdir -p $D android/app/src/main/res/xml
+          cp native/ApkInstallerPlugin.java native/MainActivity.java $D/
+          cp native/file_paths.xml android/app/src/main/res/xml/file_paths.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application#' android/app/src/main/AndroidManifest.xml
+          ls -R $D
+          grep -n "uses-permission\|provider" android/app/src/main/AndroidManifest.xml
+
       - name: Logo olustur
         run: |
           pip install pillow
@@ -106,9 +116,16 @@ jobs:
       - name: Imza kontrolu
         run: keytool -printcert -jarfile Ev-Kasasi.apk | grep -E 'SHA256|Owner' || true
 
+      - name: Surum notlari
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+        run: printf '%s\n' "$MSG" > notlar.txt
+
       - name: APK yayinla
         uses: softprops/action-gh-release@v2
         with:
+          body_path: notlar.txt
+          make_latest: true
           tag_name: apk-${{ github.run_number }}
           name: Ev Kasasi APK ${{ github.run_number }}
           files: Ev-Kasasi.apk
