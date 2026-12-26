@@ -725,7 +725,7 @@ const KEY="evkasasi.v1",VER="__SURUM__";
 const CH={CASH:"CASH",BANK_CARD:"BANK",CREDIT_CARD:"CREDIT_CARD",EFT:"BANK"};
 const CHN={CASH:"Nakit",BANK_CARD:"Banka Kartı",CREDIT_CARD:"Kredi Kartı",EFT:"Havale/EFT"};
 const ATN={CASH:"Nakit kasa",BANK:"Banka",CREDIT_CARD:"Kredi kartı",SAVINGS:"Tasarruf"};
-let S,pending=[],view="ozet",sub="gider",msg="",msgT="bad",armed="";
+let S,pending=[],view="ozet",sub="gider",msg="",msgT="bad",armed="",nperm="",nT=null;
 const defCats=()=>[["kira-konut","Kira/Konut"],["elektrik","Elektrik"],["su","Su"],["dogalgaz","Doğalgaz"],["internet","İnternet"],["telefon","Telefon"],["market","Market"],["yemek-disari","Yemek (Dışarı)"],["ulasim","Ulaşım"],["yakit","Yakıt"],["saglik","Sağlık"],["giyim","Giyim"],["eglence","Eğlence"],["abonelikler","Abonelikler"],["egitim","Eğitim"],["hediye","Hediye"],["ev-ihtiyaclari","Ev İhtiyaçları"],["diger-gider","Diğer"]].map(([id,name])=>({id,name,kind:"EXPENSE",isActive:true})).concat([["maas","Maaş"],["ek-gelir","Ek Gelir"],["geri-odeme","Geri Ödeme"],["diger-gelir","Diğer Gelir"]].map(([id,name])=>({id,name,kind:"INCOME",isActive:true})));
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36);
 const $=i=>document.getElementById(i),v=i=>$(i).value,T=()=>todayIstanbul();
@@ -776,7 +776,29 @@ const catName=id=>(S.cats.find(c=>c.id===id)||{}).name||"-";
 const byId=()=>new Map(S.accounts.map(a=>[a.id,a]));
 const handled=()=>new Set(S.txs.filter(t=>t.recurringKey).map(t=>t.recurringKey).concat(S.skips));
 function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}if(!S||!S.accounts)S={accounts:[],cats:defCats(),txs:[],inst:[],rules:[],skips:[]}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){msg="Kaydedilemedi: tarayıcı depolaması kapalı.";msgT="bad"}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){msg="Kaydedilemedi: tarayıcı depolaması kapalı.";msgT="bad"}if(LN())notifSoon()}
+const LN=()=>{try{return window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()&&Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications||null}catch(e){return null}};
+const notifSoon=()=>{clearTimeout(nT);nT=setTimeout(()=>notifSync(false),1200)};
+function notifPlan(now){now=now||Date.now();const nf=S.notif||{},hr=Number.isInteger(nf.hour)?nf.hour:9,today=T(),hz=monthEnd(addMonths(monthOf(today),2)),hs=handled(),m=byId(),out=[];
+ for(const r of S.rules){if(!r.isActive)continue;const inc=r.kind==="INCOME",auto=isAutoFixed(r),amt=r.amountKrs?formatTRY(r.amountKrs):null,ac=m.get(r.fromAccountId),acs=ac?" ("+ac.name+")":"",nm=r.name;
+  for(const o of occurrencesBetween(r,today,hz)){if(S.skips.includes(o.key))continue;if(hs.has(o.key)&&!auto)continue;
+   const[y,mo,d]=o.dueDate.split("-").map(Number),add=(dd,title,body)=>{const at=new Date(y,mo-1,dd,hr,0,0);if(at.getTime()>now+30000)out.push({at,title,body})};
+   if(inc){add(d-1,"Yarın gelirin var 💰","Yarın "+nm+" gelirin var: "+(amt?"+"+amt:"tutarı değişken")+acs+".");
+    add(d,auto?"Gelir günü 💰":"Bugün gelir günü 💰",auto?"Bugün "+nm+" gelirin günü: +"+amt+acs+". Kaydı uygulamayı açınca otomatik düşer.":"Bugün "+nm+" gelirin günü. Tutarı girmek için uygulamayı aç.")}
+   else{add(d-1,"Yarın ödeme var 📅","Yarın "+nm+" ödemesi gerçekleşecek: "+(amt||"tutarı değişken")+acs+".");
+    add(d,auto?"Ödeme gerçekleşti ✅":"Bugün ödeme günü 📅",auto?"Bugün "+nm+" ödemesi gerçekleşti: "+amt+acs+". Kaydı uygulamayı açınca otomatik düşer.":"Bugün "+nm+" ödeme günü. Tutarı girmek için uygulamayı aç.")}}}
+ return out.sort((a,b)=>a.at-b.at)}
+const nchan=async L=>{try{await L.createChannel({id:"kasa",name:"Ödeme hatırlatmaları",description:"Sabit ödeme ve gelir günleri",importance:4,visibility:1})}catch(e){}};
+const nbase={smallIcon:"ic_stat_kasa",iconColor:"#0F766E",channelId:"kasa",summaryText:"Ev Kasası"};
+async function notifSync(ask){const L=LN();if(!L)return;try{const nf=S.notif;
+  const pend=await L.getPending();if(pend.notifications&&pend.notifications.length)await L.cancel({notifications:pend.notifications.map(x=>({id:x.id}))});
+  if(!nf||!nf.on)return;
+  let p=(await L.checkPermissions()).display;if(p!=="granted"&&ask)p=(await L.requestPermissions()).display;nperm=p;if(p!=="granted")return;
+  await nchan(L);const plan=notifPlan().slice(0,60);
+  if(plan.length)await L.schedule({notifications:plan.map((n,i)=>Object.assign({id:1000+i,title:n.title,body:n.body,largeBody:n.body,schedule:{at:n.at,allowWhileIdle:true}},nbase))})}
+ catch(e){}finally{if(view==="diger")render()}}
+function notifCard(){const nf=S.notif||{},hr=Number.isInteger(nf.hour)?nf.hour:9;let st;if(!LN())st="Yalnızca telefon uygulamasında (APK) çalışır, bu önizlemede kapalı.";else if(!nf.on)st="Kapalı";else if(nperm==="denied")st="Açık ama telefon izni verilmemiş: Ayarlar > Uygulamalar > Ev Kasası > Bildirimler";else st="Açık · her gün "+String(hr).padStart(2,"0")+":00";
+ return card("🔔 Bildirimler",`<p class="m">Sabit ödeme ve gelir günlerinde hatırlatır: "Yarın bu ödeme gerçekleşecek", "Bugün ödeme gerçekleşti" gibi.</p>${row("Durum",st)}<label>Bildirim saati</label><select id="nh" onchange="A.nth()">${[7,8,9,10,12,15,18,20,21].map(h=>`<option value="${h}"${hr===h?" selected":""}>${String(h).padStart(2,"0")}:00</option>`).join("")}</select><div style="display:flex;gap:6px;margin-top:8px"><button class="g" onclick="A.ntog()">${nf.on?"Kapat":"Aç"}</button><button class="g" onclick="A.ntest()">Deneme bildirimi gönder</button></div>`)}
 function startup(){const r=runRecurring(S.rules,byId(),handled(),T());S.txs.push(...r.autoPosts);pending=r.pending;if(r.autoPosts.length)save()}
 function ok(m){msg=m;msgT="ok"}
 function fail(e){msg=e.messages?e.messages.join(" "):(e.message||String(e));msgT="bad"}
@@ -824,6 +846,7 @@ function diger(){const m=byId();let h=card("",`<div class="bub" style="margin:0"
  if(pending.length)h+=card("Bekleyen ödemeler",pending.map((p,i)=>`<div style="border-bottom:1px solid var(--line);padding:6px 0">${row(E(p.name)+` <span class="m">${p.dueDate}${p.overdue?" · vadesi geçti":""}</span>`,"")}<div style="display:flex;gap:6px"><input id="pp${i}" inputmode="decimal" placeholder="Tutar" value="${p.suggestedAmountKrs?(p.suggestedAmountKrs/100).toFixed(2).replace(".",","):""}"><button class="g" onclick="A.pay('${p.key}',${i})">${p.kind==="INCOME"?"Aldım":"Öde"}</button><button class="g" onclick="A.skip('${p.key}')">Atla</button></div></div>`).join(""));
  h+=card("Sabit ödemeler",(S.rules.map(r=>{const n=nextDueDate(r,handled(),T());return row(E(r.name)+` <span class="m">${r.kind==="INCOME"?"GELİR · ":""}her ayın ${r.dayOfMonth}. günü · ${r.method==="AUTO"&&r.amountKrs?"otomatik":"elle"}${r.isActive?"":" · pasif"}${n?" · sonraki "+n:""}</span>`,r.amountKrs?formatTRY(r.amountKrs):"değişken")+`<button class="g" onclick="A.togRule('${r.id}')">${r.isActive?"Pasif yap":"Aktif yap"}</button> <button class="g" onclick="A.delRule('${r.id}')"${armed==="r:"+r.id?' style="color:#c0392b;font-weight:700"':""}>${armed==="r:"+r.id?"Emin misin? Evet, sil":"🗑 Sil"}</button>`}).join("")||"<p class='m'>Henüz sabit ödeme yok.</p>"));
  h+=card("Sabit ödeme ekle",`<label>Tür</label><select id="rk" onchange="A.rkind()"><option value="EXPENSE">Gider (kira, fatura, abonelik)</option><option value="INCOME">Gelir (maaş vb.)</option></select><label>Ad</label><input id="rn" placeholder="Ör. Kira, Maaş"><label>Tutar (her ay değişiyorsa boş bırak)</label><input id="ra" inputmode="decimal"><label>Ayın günü</label><input id="rd" inputmode="numeric"><label>Kategori</label><select id="rc">${catOpts("EXPENSE")}</select><label>Hangi hesaptan / hesaba</label><select id="rf">${accOpts(a=>a.type!=="SAVINGS"&&tl(a))}</select><label>Yöntem</label><select id="rm"><option value="AUTO">Otomatik işle (tutar sabitse kendiliğinden)</option><option value="MANUAL">Her seferinde ben onaylarım</option></select><button class="b" onclick="A.addRule()">Ekle</button>`);
+ h+=notifCard();
  h+=card("Yedek",`<p class="m">Verilerin yalnızca bu telefonun tarayıcısında durur. Düzenli yedek al: metni kopyalayıp bir yere (not, e-posta) kaydet.</p><button class="b" onclick="A.exp()">Yedeği göster</button><textarea id="bk" rows="5" placeholder="Yedek metni burada görünür; geri yüklemek için buraya yapıştır"></textarea><button class="g" style="width:100%" onclick="A.imp()">Bu metinden geri yükle</button><button class="g" style="width:100%;margin-top:8px" onclick="A.wipe()">${armed==="wipe"?"Tüm veri silinecek, emin misin?":"Tüm veriyi sil"}</button>`);
  h+=`<p class="m" style="text-align:center;margin:4px 0 10px">Ev Kasası · ${VER.startsWith("__")?"önizleme sürümü":"sürüm "+VER}</p>`;
  return h}
@@ -889,6 +912,11 @@ const A={S:()=>S,
  addRule(){try{const name=v("rn").trim();if(!name)throw new Error("Ödeme adı boş olamaz.");const d=Number(v("rd"));if(!(d>=1&&d<=31))throw new Error("Ayın günü 1-31 arasında olmalı.");const am=v("ra").trim()?parseTL(v("ra")):null;if(am!==null&&am<=0)throw new Error("Tutar sıfırdan büyük olmalı.");
   if(!v("rf"))throw new Error("Önce bir hesap eklemelisin.");S.rules.push({id:uid(),name,kind:v("rk"),amountKrs:am,dayOfMonth:d,categoryId:v("rc"),fromAccountId:v("rf"),method:v("rm"),isActive:true,startDate:T()});save();startup();ok("Sabit ödeme eklendi ✓")}catch(e){fail(e)}render()},
  rkind(){const inc=v("rk")==="INCOME";$("rc").innerHTML=catOpts(inc?"INCOME":"EXPENSE");$("rf").innerHTML=accOpts(a=>tl(a)&&(inc?(a.type==="CASH"||a.type==="BANK"):a.type!=="SAVINGS"))},
+ ntog(){S.notif=S.notif||{on:false,hour:9};S.notif.on=!S.notif.on;save();notifSync(true);render()},
+ nth(){S.notif=S.notif||{on:true,hour:9};S.notif.hour=Number(v("nh"));save();notifSync(false);ok("Bildirim saati güncellendi ✓");render()},
+ async ntest(){const L=LN();if(!L){fail(new Error("Bildirimler yalnızca telefon uygulamasında çalışır."));render();return}
+  try{let p=(await L.checkPermissions()).display;if(p!=="granted")p=(await L.requestPermissions()).display;nperm=p;if(p!=="granted")throw new Error("Bildirim izni verilmemiş. Telefonda Ayarlar > Uygulamalar > Ev Kasası > Bildirimler'den aç.");await nchan(L);
+   const b="Yarın Telefon faturası ödemesi gerçekleşecek: ₺400,00. (Bu bir deneme bildirimidir.)";await L.schedule({notifications:[Object.assign({id:999,title:"Yarın ödeme var 📅",body:b,largeBody:b,schedule:{at:new Date(Date.now()+5000),allowWhileIdle:true}},nbase)]});ok("5 saniye sonra deneme bildirimi gelecek.")}catch(e){fail(e)}render()},
  delRule(id){if(armed!=="r:"+id){armed="r:"+id;render();return}armed="";S.rules=S.rules.filter(x=>x.id!==id);S.skips=S.skips.filter(k=>!String(k).startsWith(id+":"));save();startup();ok("Sabit ödeme silindi. Daha önce işlenen kayıtlar İşlemler'de durur.");render()},
  togRule(id){const r=S.rules.find(x=>x.id===id);r.isActive=!r.isActive;save();startup();render()},
  pay(key,i){try{const rule=S.rules.find(r=>r.id===ruleIdOfKey(key));const tx=completePending(rule,byId(),key,parseTL(v("pp"+i)),T());check(tx);S.txs.push(tx);save();startup();ok("Ödeme işlendi ✓")}catch(e){fail(e)}render()},
@@ -897,6 +925,7 @@ const A={S:()=>S,
  imp(){try{const o=JSON.parse(v("bk"));if(o.app!=="ev-kasasi-web"||!o.data||!Array.isArray(o.data.accounts)||!Array.isArray(o.data.txs))throw new Error("Bu metin bir Ev Kasası yedeği değil.");S=o.data;save();startup();ok("Yedek geri yüklendi ✓")}catch(e){fail(e)}render()},
  wipe(){if(armed!=="wipe"){armed="wipe";render();return}armed="";S={accounts:[],cats:defCats(),txs:[],inst:[],rules:[],skips:[]};pending=[];save();ok("Tüm veri silindi.");render()}};
 window.A=A;
-load();startup();render();if(fxHeld().length)fxRefresh().then(c=>{if(c&&view==="ozet")render()});
+load();startup();render();if(LN()){if(!S.notif){S.notif={on:true,hour:9};save()}notifSync(true)}
+if(fxHeld().length)fxRefresh().then(c=>{if(c&&view==="ozet")render()});
 })();
 </script></body></html>
