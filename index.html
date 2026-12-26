@@ -2283,7 +2283,13 @@ W.EX_acc=function(v){EX.acc=v;};
 let pdfLib=null;
 async function loadPdf(){
   if(pdfLib)return pdfLib;
-  const lib=$('pdfjs-lib'),wk=$('pdfjs-worker');if(!lib||!wk)throw new Error('nolib');
+  let lib=$('pdfjs-lib'),wk=$('pdfjs-worker');
+  if(!lib||!wk){ /* web surumu: pdf.js internetten indirilir (APK'da gomulu) */
+    const B='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+    const g=async f=>{const r=await fetch(B+f);if(!r.ok)throw new Error('nolib');return r.text();};
+    const [a,b]=await Promise.all([g('pdf.min.js'),g('pdf.worker.min.js')]);
+    lib={textContent:a};wk={textContent:b};
+  }
   const u=URL.createObjectURL(new Blob([lib.textContent],{type:'text/javascript'}));
   await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=u;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc);});
   W.pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([wk.textContent],{type:'text/javascript'}));

@@ -8,6 +8,7 @@ meta='''<meta name="theme-color" content="#0f766e">
 <meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="@@AD@@">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" href="icon-192.png">
 '''
+s=re.sub(r'<script type="text/plain" id="pdfjs-(lib|worker)">.*?</script>','',s,flags=re.S)  # web: pdf.js CDN'den
 assert "<title>" in s
 ad="Bütçem" if "<title>Bütçem" in s else "Ev Kasası"
 meta=meta.replace("@@AD@@",ad)
