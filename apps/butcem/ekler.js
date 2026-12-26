@@ -358,7 +358,7 @@ const _renderStrip=renderStrip;
 renderStrip=function(){
   _renderStrip.apply(this,arguments);
   const st=$('kasa-strip');if(!st)return;
-  let ek=$('ek-strip');if(!ek){ek=document.createElement('div');ek.id='ek-strip';ek.className='space-y-3';st.parentNode.insertBefore(ek,st.nextSibling);}
+  let ek=$('ek-strip');if(!ek){ek=document.createElement('div');ek.id='ek-strip';ek.className='space-y-3';const qc=$('quick-card');if(qc)st.parentNode.insertBefore(qc,st.nextSibling);st.parentNode.insertBefore(ek,qc?qc.nextSibling:st.nextSibling);}
   const al=alertList(),N=debtNet(),UP=upcoming(7).length,bk=state.bk||{},bkOld=state.transactions.length>0&&(!bk.last||Date.now()-bk.last>7*86400000);
   const b=(ic,t,fn,sub)=>`<button type="button" onclick="${fn}" class="text-left p-3 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center gap-2.5"><span class="p-2 rounded-xl bg-emerald-500/10 text-emerald-500 shrink-0"><i data-lucide="${ic}" class="w-4 h-4"></i></span><span class="min-w-0"><span class="block text-sm font-semibold text-slate-900 dark:text-white truncate">${t}</span><span class="block text-[11px] text-slate-500 truncate">${sub}</span></span></button>`;
   ek.innerHTML=(al.length?`<div class="rounded-2xl p-3.5 bg-rose-50 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/30 space-y-1.5">${al.map(x=>`<p class="text-xs ${x.lvl>1?'text-rose-700 dark:text-rose-300 font-bold':'text-amber-800 dark:text-amber-300 font-semibold'}">${x.lvl>1?'🔴':'🟠'} ${E(x.title)} <span class="font-normal opacity-80">· ${E(x.body)}</span></p>`).join('')}</div>`:'')
