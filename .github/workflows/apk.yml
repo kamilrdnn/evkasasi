@@ -105,6 +105,9 @@ jobs:
         run: |
           mkdir -p ~/.android
           cp debug.keystore ~/.android/debug.keystore
+          cp debug.keystore android/app/debug.keystore
+          sed -i '0,/^android {/s//android {\n    signingConfigs {\n        debug {\n            storeFile file("debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }/' android/app/build.gradle
+          grep -n -A8 "^android {" android/app/build.gradle
 
       - name: APK derle
         working-directory: android
@@ -114,7 +117,10 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk ../Ev-Kasasi.apk
 
       - name: Imza kontrolu
-        run: keytool -printcert -jarfile Ev-Kasasi.apk | grep -E 'SHA256|Owner' || true
+        run: |
+          keytool -printcert -jarfile Ev-Kasasi.apk | grep -E 'SHA256|Owner' || true
+          keytool -printcert -jarfile Ev-Kasasi.apk | grep -q "AC:E4:D8:E6:74:76:BA:A2:84:1E:1A:49:A9:2F:F2:4E:C7:1C:88:93:9A:23:C0:89:44:35:04:16:3E:D5:5C:F3" || { echo "IMZA SABIT ANAHTARLA ESLESMIYOR, yayin durduruldu"; exit 1; }
+          echo "Imza sabit anahtarla eslesti"
 
       - name: Surum notlari
         env:
