@@ -5,7 +5,7 @@ import os, re, subprocess, sys, shutil, tempfile
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(root, "index.html")
 src = open(os.path.join(root, "apps/butcem/src.html"), encoding="utf-8").read()
-extra = open(os.path.join(root, "apps/butcem/extra.js"), encoding="utf-8").read()
+extra = open(os.path.join(root, "apps/butcem/hesap.js"), encoding="utf-8").read() + "\n" + open(os.path.join(root, "apps/butcem/extra.js"), encoding="utf-8").read()
 
 def cut(pat, repl="", flags=re.S):
     global src

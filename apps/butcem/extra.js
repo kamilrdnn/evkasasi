@@ -58,7 +58,7 @@ function injectSettings(){
  $("upd-inst").onclick=install;
  $("bk-show").onclick=()=>{$("bk-text").value=JSON.stringify(state)};
  $("bk-copy").onclick=async()=>{const t=$("bk-text");if(!t.value)t.value=JSON.stringify(state);try{await navigator.clipboard.writeText(t.value);toast("Kopyalandı")}catch(e){t.select();try{document.execCommand("copy");toast("Kopyalandı")}catch(_){toast("Metni elle seçip kopyala")}}};
- $("bk-load").onclick=()=>{try{const p=JSON.parse($("bk-text").value);if(!p.transactions||!p.fixedBills)throw 0;state=p;saveState();closeModal("settings-modal");renderAll();toast("Yedek geri yüklendi!")}catch(e){toast("Bu metin geçerli bir yedek değil")}};
+ $("bk-load").onclick=()=>{try{const p=JSON.parse($("bk-text").value);if(!p.transactions||!p.fixedBills)throw 0;state=normState(p);saveState();closeModal("settings-modal");renderAll();toast("Yedek geri yüklendi!")}catch(e){toast("Bu metin geçerli bir yedek değil")}};
  paint()}
 
 /* telefonda indirme çalışmaz: dışa aktarmayı metin kutusuna yönlendir */
