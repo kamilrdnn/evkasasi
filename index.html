@@ -808,10 +808,15 @@ function ruleForm(r){const inc=r.kind==="INCOME",sel=(h,x)=>h.replace('value="'+
 const REPO="kamilrdnn/evkasasi",verN=()=>{const n=Number(VER);return n>0?n:0};
 const NAT=()=>{try{return!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())}catch(e){return false}};
 const AI=()=>{try{return Capacitor.Plugins.ApkInstaller||(Capacitor.registerPlugin&&Capacitor.registerPlugin("ApkInstaller"))||null}catch(e){return null}};
+async function updNotify(n,notes){const L=LN();if(!L||(S.notif&&S.notif.on===false)||(S.notif&&S.notif.updSeen===n))return;
+ try{let p=(await L.checkPermissions()).display;if(p!=="granted")p=(await L.requestPermissions()).display;if(p!=="granted")return;
+  await nchan(L);const first=String(notes||"").split("\n")[0].slice(0,120);
+  await L.schedule({notifications:[Object.assign({id:900,title:"Ev Kasası'nın yeni sürümü hazır 🆕",body:"Sürüm "+n+" indirilmeye hazır."+(first?" "+first:"")+" Uygulamayı açıp «Şimdi güncelle»ye dokun.",largeBody:"Sürüm "+n+" indirilmeye hazır."+(notes?"\n"+String(notes).slice(0,300):"")+"\nUygulamayı açıp «Şimdi güncelle»ye dokun.",schedule:{at:new Date(Date.now()+1500),allowWhileIdle:true}},nbase)]});
+  S.notif=S.notif||{on:true,hour:9};S.notif.updSeen=n;save()}catch(e){}}
 async function updCheck(manual){if(!verN()){updLast=manual?"Bu önizleme sürümünde güncelleme kontrolü yok.":"";return}
  const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
  try{const r=await fetch("https://api.github.com/repos/"+REPO+"/releases/latest",{signal:c.signal,headers:{Accept:"application/vnd.github+json"}});if(!r.ok)throw new Error("http "+r.status);const j=await r.json(),m=/^apk-(\d+)$/.exec(j.tag_name||""),n=m?Number(m[1]):0,as=(j.assets||[]).find(a=>/\.apk$/i.test(a.name));
-  if(n>verN()&&as){upd={n,url:as.browser_download_url,notes:String(j.body||"").trim().slice(0,400)};updLast=""}else{upd=null;updLast=manual?"Uygulaman güncel (sürüm "+verN()+").":""}}
+  if(n>verN()&&as){upd={n,url:as.browser_download_url,notes:String(j.body||"").trim().slice(0,400)};updLast="";updNotify(n,upd.notes)}else{upd=null;updLast=manual?"Uygulaman güncel (sürüm "+verN()+").":""}}
  catch(e){updLast=manual?"Güncelleme kontrol edilemedi. İnternet bağlantını kontrol et.":""}
  finally{clearTimeout(t)}}
 function updBanner(){if(!upd)return"";return `<div class="al warn" style="margin-bottom:12px"><b>🆕 Yeni sürüm hazır (sürüm ${upd.n})</b>${upd.notes?`<div class="m" style="margin:4px 0 8px;white-space:pre-line">${E(upd.notes)}</div>`:""}${updBusy?`<div class="m">${E(updBusy)}</div>`:`<button class="b" style="margin:6px 0 0" onclick="A.upd()">⬇️ Şimdi güncelle</button>`}</div>`}
@@ -960,6 +965,7 @@ const A={S:()=>S,
 window.A=A;
 load();startup();render();if(LN()){if(!S.notif){S.notif={on:true,hour:9};save()}notifSync(true)}
 if(NAT())updCheck(false).then(()=>{if(view==="ozet")render()});
+if(NAT())document.addEventListener("visibilitychange",()=>{if(!document.hidden)updCheck(false).then(()=>{if(view==="ozet")render()})});
 if(fxHeld().length)fxRefresh().then(c=>{if(c&&view==="ozet")render()});
 })();
 </script></body></html>
