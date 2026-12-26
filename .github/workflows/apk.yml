@@ -55,7 +55,7 @@ jobs:
         run: |
           D=android/app/src/main/java/com/kamil/evkasasi
           mkdir -p $D android/app/src/main/res/xml
-          cp native/ApkInstallerPlugin.java native/BiyometriPlugin.java native/MainActivity.java $D/
+          cp native/ApkInstallerPlugin.java native/BiyometriPlugin.java native/SesPlugin.java native/MainActivity.java $D/
           cp native/file_paths.xml android/app/src/main/res/xml/file_paths.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application#' android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.USE_BIOMETRIC" />\n    <application#' android/app/src/main/AndroidManifest.xml

@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ApkInstallerPlugin.class);
         registerPlugin(BiyometriPlugin.class);
+        registerPlugin(SesPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
